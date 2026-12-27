@@ -34,7 +34,7 @@ public class TaskProgressBar : MonoBehaviour
         ++FinishedTasks;
 
         float fillAmount = (float)FinishedTasks
-            / Referencer.OfficeReferences.officeManager.TaskManager.TotalTasksForDay;
+            / ServiceLocator<OfficeManager>.GetService().TaskManager.TotalTasksForDay;
 
         taskBar.fillAmount = fillAmount;
     }

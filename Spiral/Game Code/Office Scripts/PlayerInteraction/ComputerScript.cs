@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 
@@ -28,10 +27,9 @@ public class ComputerScript : MonoBehaviour
     /// </summary>
     public static event ComputerModified ComputerTurnedOff;
 
-    [SerializeField] List<WindowIconGroup> windowIconGroups = new();
-
     void Awake()
     {
+        ServiceLocator<ComputerScript>.ProvideService(this);
     }
 
     /// <summary>
@@ -40,7 +38,7 @@ public class ComputerScript : MonoBehaviour
     public void ExitComputer()
     {
         IsComputerOn = false;
-        Referencer.OfficeReferences.ComputerUI.gameObject.SetActive(false);
+        GORegistry.GetObject(GORegistry.KnownKeys.ComputerUI).SetActive(false);
         ComputerTurnedOff?.Invoke();
     }
 
@@ -50,7 +48,12 @@ public class ComputerScript : MonoBehaviour
     public void OpenComputer()
     {
         IsComputerOn = true;
-        Referencer.OfficeReferences.ComputerUI.gameObject.SetActive(true);
+        GORegistry.GetObject(GORegistry.KnownKeys.ComputerUI).SetActive(true);
+        InvokeComputerOn();
+    }
+
+    public static void InvokeComputerOn()
+    {
         ComputerTurnedOn?.Invoke();
     }
 

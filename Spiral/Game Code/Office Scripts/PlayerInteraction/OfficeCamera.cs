@@ -7,14 +7,13 @@ using UnityEngine.UI;
 
 public class OfficeCamera : MonoBehaviour
 {
-
     InputAction InteractAction;
     public Camera mCamera { get; private set; }
 
     public enum CameraDirection { Left, Middle, Right }
     CameraDirection currDirection = CameraDirection.Middle;
     bool ZoomComputer = false; // if player is on the computer turn true
-    bool ComputerOn { get => Referencer.OfficeReferences.Computer.IsComputerOn; }
+    bool ComputerOn { get => ServiceLocator<ComputerScript>.GetService().IsComputerOn; }
     /// <summary>
     /// Whether the player was hovering over an IClickable gameObject in the office
     /// </summary>
@@ -65,9 +64,13 @@ public class OfficeCamera : MonoBehaviour
     [SerializeField] Vector2 ZoomComputerBounds;
 
     /// <summary>
-    /// The spot at which a picked up piece of paper will be held
+    /// The spot at which a picked up paper will be held
     /// </summary>
-    [SerializeField] Transform PaperHoldPosition;
+    [SerializeField] Transform paperHoldPosition;
+    /// <summary>
+    /// The spot at which a picked up tea bag will be held
+    /// </summary>
+    [SerializeField] Transform teaHoldPosition;
     /// <summary>
     /// Tutorial text for turn on the computer
     /// </summary>
@@ -76,7 +79,7 @@ public class OfficeCamera : MonoBehaviour
     /// <summary>
     /// The paper object being held
     /// </summary>
-    public Paper HeldPaper;
+    public GameObject HeldObject;
 
     /// <summary>
     /// If this is the first time for the player in the game
@@ -115,13 +118,16 @@ public class OfficeCamera : MonoBehaviour
     {
         mCamera = gameObject.GetComponent<Camera>();
         eventSystem = EventSystem.current;
+        ServiceLocator<OfficeCamera>.ProvideService(this);
     }
 
     // Start is called once before the first execution of Update after the MonoBehaviour is created
     void Start()
     {
-        Referencer.OfficeReferences.ComputerUI.gameObject.SetActive(false);
-        UIRaycaster = Referencer.OfficeReferences.ComputerUI.GetComponent<GraphicRaycaster>();
+        GORegistry.GetObject(GORegistry.KnownKeys.ComputerUI).SetActive(false);
+        UIRaycaster = GORegistry.GetObject(GORegistry.KnownKeys.ComputerUI).GetComponent<GraphicRaycaster>();
+        Cursor.visible = true;
+        Cursor.lockState = CursorLockMode.Confined;
     }
 
     void OnEnable()
@@ -161,8 +167,10 @@ public class OfficeCamera : MonoBehaviour
             {
                 CheckHoverComputer();
             }
-
-            CheckHoverOffice();
+            else
+            {
+                CheckHoverOffice();
+            }
         }
         else
         {
@@ -194,7 +202,8 @@ public class OfficeCamera : MonoBehaviour
             }
         }
 
-        if (ZoomComputer) {
+        if (ZoomComputer)
+        {
             if (clickAudioSource != null && computerClickSound != null)
             {
                 clickAudioSource.PlayOneShot(computerClickSound, clickVolume);
@@ -202,7 +211,6 @@ public class OfficeCamera : MonoBehaviour
 
             return;
         }
-        ;
 
         if (Physics.Raycast(ray, out RaycastHit rayHit))
         {
@@ -210,6 +218,17 @@ public class OfficeCamera : MonoBehaviour
             switch (rayHit.collider.gameObject.tag)
             {
                 case "Computer":
+
+                    if (OfficeManager.IsInIntro)
+                    {
+                        ServiceLocator<OfficeIntro>.GetService().StartTimeline();
+                        ZoomComputer = true;
+
+                        coroutine = StartCoroutine(ChangeFOV(mCamera.fieldOfView, ComputerFOV));
+                        HoverOff?.Invoke();
+                        return;
+                    }
+
                     OpenComputer();
                     break;
 
@@ -239,8 +258,9 @@ public class OfficeCamera : MonoBehaviour
     {
         Vector2 mousePos = Mouse.current.position.ReadValue();
         Ray ray = mCamera.ScreenPointToRay(mousePos);
+        bool raycast = Physics.Raycast(ray, out RaycastHit hit);
 
-        OnHover(Physics.Raycast(ray, out RaycastHit hit) && hit.collider.gameObject.GetComponent<IClickable>() != null, ref IsHoveringOffice);
+        OnHover(raycast && hit.collider.gameObject.GetComponent<IClickable>() != null, ref IsHoveringOffice);
     }
 
     /// <summary>
@@ -254,15 +274,11 @@ public class OfficeCamera : MonoBehaviour
 
         UIRaycaster.Raycast(pointer, results);
 
-        foreach (RaycastResult result in results)
+        if (results.Count != 0 && results[0].gameObject.TryGetComponent<IClickable>(out IClickable component))
         {
-            if (result.gameObject.TryGetComponent<IClickable>(out IClickable component))
-            {
-                OnHover(true, ref IsHoveringComputer);
-                return;
-            }
+            OnHover(true, ref IsHoveringComputer);
+            return;
         }
-
         OnHover(false, ref IsHoveringComputer);
     }
 
@@ -296,6 +312,7 @@ public class OfficeCamera : MonoBehaviour
     /// </summary>
     void OpenComputer()
     {
+        if (PauseManager.isGamePaused) return;
         if (!ZoomComputer && coroutine != null)
         {
             StopCoroutine(coroutine);
@@ -303,19 +320,20 @@ public class OfficeCamera : MonoBehaviour
         ZoomComputer = true;
 
         coroutine = StartCoroutine(ChangeFOV(mCamera.fieldOfView, ComputerFOV));
-
-        if (ComputerOn) return;
-
+        HoverOff?.Invoke();
+        if (ComputerOn)
+        {
+            ComputerScript.InvokeComputerOn();
+        }
         helperText.SetActive(false);
-
-        Referencer.OfficeReferences.Computer.OpenComputer();
+        ServiceLocator<ComputerScript>.GetService().OpenComputer();
 
     }
 
     /// <summary>
     /// Turns on any objects set to turn off when the computer opens
     /// </summary>
-    void UnZoomComputer()
+    public void UnZoomComputer()
     {
         if (ZoomComputer && coroutine != null)
         {
@@ -342,7 +360,7 @@ public class OfficeCamera : MonoBehaviour
                 break;
             case CameraDirection.Middle:
                 // if there is a coworker active then do the subtle pan
-                if (Referencer.OfficeReferences.coworkerManager.isCoworkerActive)
+                if (ServiceLocator<CoworkerManager>.GetService().isCoworkerActive)
                 {
                     rotationModifier = -CameraRotationSpeed / coworkerPassiveCameraSpeedModifier * Time.deltaTime;
                     break;
@@ -397,15 +415,27 @@ public class OfficeCamera : MonoBehaviour
     /// Grabs a paper gameObject
     /// </summary>
     /// <param name="paper">the gaeObject representing the page being grabbed</param>
-    void PickupPaper(GameObject paper)
+    public void PickupPaper(GameObject paper)
     {
-        if (HeldPaper == null)
+        if (HeldObject == null)
         {
-            HeldPaper = paper.GetComponent<Paper>();
-            paper.transform.SetParent(PaperHoldPosition.transform);
+            HeldObject = paper;
+            paper.transform.SetParent(paperHoldPosition.transform);
 
             paper.transform.localPosition = Vector3.zero;
             paper.transform.localRotation = Quaternion.Euler(Vector3.zero);
+        }
+    }
+
+    public void PickupTea(GameObject tea)
+    {
+        if (HeldObject == null)
+        {
+            HeldObject = tea;
+            tea.transform.SetParent(teaHoldPosition.transform);
+
+            tea.transform.localPosition = Vector3.zero;
+            tea.transform.localRotation = Quaternion.Euler(Vector3.zero);
         }
     }
 

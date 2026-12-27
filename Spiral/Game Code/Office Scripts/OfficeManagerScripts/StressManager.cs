@@ -1,13 +1,8 @@
 using System;
 using UnityEngine;
 
-
-
-//type alias to shorten the long declaration
-using OfficeRefs = Referencer.OfficeReferences;
-
 [Serializable]
-public class StressManager
+public class StressManager : IDisposable
 {
 
     [Header("Stress Values")]
@@ -51,7 +46,9 @@ public class StressManager
     public static float PerTaskMultiplier { get; private set; } = 1;
     public static float OverdueMultiplier { get; private set; } = 1;
 
-    public StressManager(MonoBehaviour Parent = null, float dialRotationSpeed = 1)
+    public float sleepPunishment;
+
+    public StressManager(MonoBehaviour Parent = null)
     {
         OfficeManager.OnDayStart += ResetStress;
         OfficeManager.OnDayEnd += ResetStress;
@@ -60,12 +57,13 @@ public class StressManager
         this.Parent = Parent;
 
         ResetStress();
+        ServiceLocator<StressManager>.ProvideService(this);
         //windowController = GameObject.Find("Window").GetComponent<WindowWeatherController>();
     }
 
 
     // Destructor, cleans up event subscriptions
-    ~StressManager()
+    public void Dispose()
     {
         OfficeManager.OnDayStart -= ResetStress;
         OfficeManager.OnDayEnd -= ResetStress;
@@ -117,7 +115,8 @@ public class StressManager
                 OverdueMultiplier += TaskBlockProcessor.OverdueTasks * PerOverdueMultiplierIncrease;
             }
         }
-        UpdateStress(OfficeRefs.dailyModifiers.GetPassiveStressModifier() * PerTaskMultiplier * OverdueMultiplier
+
+        UpdateStress((ServiceLocator<DailyModifiers>.GetService().GetPassiveStressModifier() + sleepPunishment) * PerTaskMultiplier * OverdueMultiplier
             * Time.fixedDeltaTime * gameSpeed);
     }
 
@@ -130,7 +129,7 @@ public class StressManager
         if (!OfficeManager.IsOfficePlaying) return;
 
         StressLevel += modificationValue;
-
+        StressLevel = Math.Clamp(StressLevel, 0, StressThreshold);
         // Clamp stage between 1 and TotalStressStages
         CurrentStressStage = Math.Clamp((int)(StressLevel / StressStageRange) + 1, 1, TotalStressStages);
     }
@@ -144,7 +143,7 @@ public class StressManager
         }
         else
         {
-            ResetStress(OfficeRefs.dailyModifiers.GetStressPunishment());
+            ResetStress(ServiceLocator<DailyModifiers>.GetService().GetStressPunishment());
         }
     }
 

@@ -11,7 +11,7 @@ public class Goal : MonoBehaviour
 
     void Start()
     {
-        Player = Referencer.AnxietyReferences.PlayerGameObject;
+        Player = GORegistry.GetObject(GORegistry.KnownKeys.SpiralPlayer);
     }
 
     void OnTriggerEnter(Collider other)

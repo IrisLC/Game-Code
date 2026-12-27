@@ -1,5 +1,6 @@
 
 using System;
+using System.Collections;
 using UnityEngine;
 
 [Serializable]
@@ -37,3 +38,82 @@ public class EnemyLostInterest : ITransitionClause
         return !brain.IsInterestedInPlayer;
     }
 }
+
+/// <summary>
+/// Transitions when user's taskCompletion is not Incomplete
+/// </summary>
+[Serializable]
+public class TaskCompleted : ITransitionClause
+{
+    public override bool Evaluate(IStateMachineUser Parent)
+    {
+        return Parent.taskCompletion != IStateMachineUser.TaskCompletion.Incomplete;
+    }
+}
+
+/// <summary>
+/// Transitions when user's taskCompletion is Succeeded
+/// </summary>
+[Serializable]
+public class TaskSucceeded : ITransitionClause
+{
+    public override bool Evaluate(IStateMachineUser Parent)
+    {
+        return Parent.taskCompletion == IStateMachineUser.TaskCompletion.Succeeded;
+    }
+}
+
+/// <summary>
+/// Transitions when user's taskCompletion is Failed
+/// </summary>
+[Serializable]
+public class TaskFailed : ITransitionClause
+{
+    public override bool Evaluate(IStateMachineUser Parent)
+    {
+        return Parent.taskCompletion == IStateMachineUser.TaskCompletion.Failed;
+    }
+}
+
+[Serializable]
+public class AfterTime : ITransitionClause
+{
+    public float time;
+    bool transition;
+    bool canStart = true;
+
+    public void Init()
+    {
+        transition = false;
+    }
+
+    public void Start(IStateMachineUser Parent)
+    {
+        if (canStart)
+        {
+            ((Parent as EnemyBrain).Body as MonoBehaviour).StartCoroutine(Transition());
+            transition = false;
+            canStart = false;
+        }
+    }
+
+    public void Cancel(IStateMachineUser Parent)
+    {
+        //TODO: Modify so that only a specific invoke is cancelled
+        ((Parent as EnemyBrain).Body as MonoBehaviour).StopCoroutine(Transition());
+        canStart = true;
+    }
+
+    IEnumerator Transition()
+    {
+        yield return new WaitForSeconds(time);
+        transition = true;
+        canStart = true;
+    }
+
+    public override bool Evaluate(IStateMachineUser Parent)
+    {
+        return transition;
+    }
+}
+

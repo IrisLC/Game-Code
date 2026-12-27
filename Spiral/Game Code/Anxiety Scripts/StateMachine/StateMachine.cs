@@ -1,7 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
-using UnityEngine;
 using UnityEngine.Assertions;
 
 
@@ -23,21 +21,21 @@ public class StateMachine
     /// <summary>
     /// a map of lists containing different transitions based on the type they belong to 
     /// </summary>
-    Dictionary<Type, List<StateTransition>> transitions = new Dictionary<Type, List<StateTransition>>();
+    Dictionary<Type, HashSet<StateTransition>> transitions = new Dictionary<Type, HashSet<StateTransition>>();
 
     /// <summary>
     /// The transitions that are usable from the current state
     /// </summary>
-    List<StateTransition> currentTransitions;
+    HashSet<StateTransition> currentTransitions;
 
     /// <summary>
     /// Transitions without a from state, this is never switched out
     /// </summary>
-    List<StateTransition> anyTransitions = new List<StateTransition>();
+    HashSet<StateTransition> anyTransitions = new HashSet<StateTransition>();
     /// <summary>
     /// An empty list for use when the current state has no from transitions
     /// </summary>
-    static List<StateTransition> noTransitions = new List<StateTransition> { Capacity = 0 };
+    static HashSet<StateTransition> noTransitions = new HashSet<StateTransition>();
 
     /// <summary>
     /// Constructor, creates a full state machine around a series of transitions
@@ -50,6 +48,7 @@ public class StateMachine
         // A dictionary of instantiated TransitionClauses sorted by Type. 
         // Used for having one instance of each transition clause per Parent
         Dictionary<Type, ITransitionClause> transitionClauses = new();
+        Dictionary<float, AfterTime> timerClauses = new();
 
         foreach (StateTransition transition in transitionList)
         {
@@ -75,13 +74,29 @@ public class StateMachine
                 }
 
                 //Ensure the dictionary has the state and then add the transition to its list
-                transitions.TryAdd(transition.FromType, new List<StateTransition>());
+                transitions.TryAdd(transition.FromType, new HashSet<StateTransition>());
                 transitions[transition.FromType].Add(transition);
             }
 
             if (!transitionClauses.ContainsKey(transition.PredicateType))
             {
-                transitionClauses.Add(transition.PredicateType, transition.Predicate);
+
+                if (transition.HasTimer) // if it's a timer transition
+                {
+                    if (!timerClauses.ContainsKey((transition.Predicate as AfterTime).time)) // if one doesn't already exists with the same length
+                    {
+                        timerClauses.Add((transition.Predicate as AfterTime).time, transition.Predicate as AfterTime);
+                        (transition.Predicate as AfterTime).Init();
+                    }
+                    else // if one already exists with the same length
+                    {
+                        transition.Predicate = timerClauses[(transition.Predicate as AfterTime).time];
+                    }
+                }
+                else // if its not a timer
+                {
+                    transitionClauses.Add(transition.PredicateType, transition.Predicate);
+                }
             }
             else
             {
@@ -120,12 +135,39 @@ public class StateMachine
         currentState?.OnExit();
         currentState = state;
 
+        HashSet<StateTransition> oldTransitions = currentTransitions;
+
         // Get the list of transitions for the current state and add it to the current transition
         transitions.TryGetValue(currentState.GetType(), out currentTransitions);
+
         if (currentTransitions == null)
         {
-            // If there was nothing set it to an empty list
             currentTransitions = noTransitions;
+        }
+
+        if (oldTransitions != null)
+        {
+            // get the transitions that are no longer usable, and make sure all their timers are turned off
+            oldTransitions?.ExceptWith(currentTransitions);
+            foreach (StateTransition transition in oldTransitions)
+            {
+                transition.TryStopTimer();
+            }
+        }
+
+
+        if (currentTransitions.Count != 0)
+        {
+            // start any timers we can
+            foreach (StateTransition transition in currentTransitions)
+            {
+                transition.TryStartTimer();
+            }
+
+            foreach (StateTransition transition in anyTransitions)
+            {
+                transition.TryStartTimer();
+            }
         }
 
         currentState.OnEnter();

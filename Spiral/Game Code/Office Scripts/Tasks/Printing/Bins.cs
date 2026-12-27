@@ -21,19 +21,21 @@ public class Bins : Interactable
     /// </summary>
     public override void Use()
     {
+        OfficePlayerMain player = ServiceLocator<OfficePlayerMain>.GetService();
         // don't do anything if there is not paper
-        if (Referencer.OfficeReferences.officeCamera.HeldPaper == null) return;
+        if (player.HeldObject == null) return;
+        if (player.HeldObject.tag != "Paper") return;
 
-        Referencer.OfficeReferences.officeCamera.HeldPaper.gameObject.GetComponent<Paper>().OnPlace(EvaluateTask(), AssignedSpot);
+        player.HeldObject.GetComponent<Paper>().OnPlace(EvaluateTask(), AssignedSpot);
 
         // The paper has been used, so destroy the game object and remove the value from player cam
-        Destroy(Referencer.OfficeReferences.officeCamera.HeldPaper.gameObject);
-        Referencer.OfficeReferences.officeCamera.HeldPaper = null;
+        Destroy(player.HeldObject);
+        player.HeldObject = null;
     }
 
     public bool EvaluateTask()
     {
-        return Referencer.OfficeReferences.officeCamera.HeldPaper.CheckRightSpot(AssignedSpot);
+        return ServiceLocator<OfficePlayerMain>.GetService().HeldObject.GetComponent<Paper>().CheckRightSpot(AssignedSpot);
     }
 
 }

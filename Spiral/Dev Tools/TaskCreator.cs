@@ -84,7 +84,8 @@ public class TaskCreator : EditorWindow
     EmailTaskFactory emailFactory;
     IncidentReportTaskFactory IRFactory;
 
-    const string FilePath = "Assets/Prefabs/UI/Tasks";
+    const string PrefabFilePath = "Assets/Prefabs/UI/Tasks";
+    const string SOFilePath = "Assets/ScriptableObjects/Tasks/";
 
     void OnGUI()
     {
@@ -548,7 +549,7 @@ public class TaskCreator : EditorWindow
         EmailSO emailSO = ScriptableObject.CreateInstance<EmailSO>();
         emailSO.Create(RawText, Name, Description, BoxRequiredWords, WordBankWords);
 
-        AssetDatabase.CreateAsset(emailSO, "Assets/Prefabs/UI/Tasks/ScriptableObjects/" + Name + ".asset");
+        AssetDatabase.CreateAsset(emailSO, SOFilePath + Name + ".asset");
         AssetDatabase.SaveAssets();
     }
 
@@ -557,7 +558,7 @@ public class TaskCreator : EditorWindow
         IncidentReportSO incidentReportSO = ScriptableObject.CreateInstance<IncidentReportSO>();
         incidentReportSO.Create(rawText, name);
 
-        AssetDatabase.CreateAsset(incidentReportSO, "Assets/Prefabs/UI/Tasks/ScriptableObjects/" + name + ".asset");
+        AssetDatabase.CreateAsset(incidentReportSO, SOFilePath + name + ".asset");
         AssetDatabase.SaveAssets();
     }
     #endregion
@@ -635,17 +636,19 @@ public class TaskCreator : EditorWindow
     void InstantiateEmail(EmailSO email)
     {
         if (emailFactory == null) emailFactory = new EmailTaskFactory();
-
-        GameObject prefab = emailFactory.Create(email.Initialize());
-        PrefabUtility.SaveAsPrefabAsset(prefab, FilePath + "/Emails/" + email.name + ".prefab");
+        GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/UI/Tasks/Templates/Email/EmailTemplate.prefab");
+        prefab = PrefabUtility.InstantiatePrefab(prefab) as GameObject;
+        emailFactory.Create(email, prefab);
+        PrefabUtility.SaveAsPrefabAsset(prefab, PrefabFilePath + "/Emails/" + email.name + ".prefab");
     }
 
     void InstantiateIR(IncidentReportSO ir)
     {
         if (IRFactory == null) IRFactory = new IncidentReportTaskFactory();
-
-        GameObject prefab = IRFactory.Create(ir);
-        PrefabUtility.SaveAsPrefabAsset(prefab, FilePath + "/IncidentReports/" + ir.name + ".prefab");
+        GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/UI/Tasks/Templates/IncidentReportTemplate.prefab");
+        prefab = PrefabUtility.InstantiatePrefab(prefab) as GameObject;
+        IRFactory.Create(ir, prefab);
+        PrefabUtility.SaveAsPrefabAsset(prefab, PrefabFilePath + "/IncidentReports/" + ir.name + ".prefab");
     }
     #endregion
 

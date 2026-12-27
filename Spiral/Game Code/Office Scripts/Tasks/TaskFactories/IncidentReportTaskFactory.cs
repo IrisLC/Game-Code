@@ -63,7 +63,7 @@ public class IncidentReportTaskFactory
         ContainerRect = Container.GetComponent<RectTransform>();
 
         // Set the containers parent to be the local IRHolder object
-        Container.transform.SetParent(Referencer.OfficeReferences.IRHolder.transform, false);
+        Container.transform.SetParent(GORegistry.GetObject(GORegistry.KnownKeys.IRHolder).transform, false);
         ContainerRect.ForceUpdateRectTransforms();
 
         // Get the text gameObject, and assign the IR's text

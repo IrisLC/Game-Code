@@ -18,6 +18,8 @@ public class PlayerLook : MonoBehaviour
     public float Sensitivity;
     float Pitch;
 
+    [SerializeField] float lureRotationSpeed = 2f;
+
     void Awake()
     {
         pRef = GetComponent<PlayerReferences>();
@@ -45,6 +47,15 @@ public class PlayerLook : MonoBehaviour
         Pitch = Mathf.Clamp(Pitch, -90, 90);
 
         pRef.PlayerCamera.transform.localEulerAngles = pRef.PlayerCamera.transform.localEulerAngles.With(x: Pitch);
+    }
+
+    void Update()
+    {
+        if (pRef.Main.isLured)
+        {
+            Quaternion target = Quaternion.LookRotation(pRef.Main.luringPosition - transform.position);
+            transform.rotation = Quaternion.Lerp(transform.rotation, target, lureRotationSpeed * Time.deltaTime);
+        }
     }
 
     void OnDisable()

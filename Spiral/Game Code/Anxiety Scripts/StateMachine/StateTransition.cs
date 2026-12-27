@@ -1,5 +1,5 @@
 using System;
-using NUnit.Framework;
+using UnityEngine.Assertions;
 using UnityEngine;
 
 [CreateAssetMenu(fileName = "StateTransition", menuName = "StateMachine/StateTransition")]
@@ -33,7 +33,6 @@ public class StateTransition : ScriptableObject
     {
         Assert.IsNotNull(ToState);
         Assert.IsNotNull(Predicate);
-
     }
 
     /// <summary>
@@ -44,4 +43,47 @@ public class StateTransition : ScriptableObject
     {
         return Predicate.Evaluate(Parent);
     }
+
+    // AfterTime transitions
+    #region 
+    public bool HasTimer { get; private set; }
+
+    void OnValidate()
+    {
+        HasTimer = Predicate is AfterTime;
+    }
+
+    /// <summary>
+    /// If this transition's predicate is an AfterTime, sets the timer length
+    /// </summary>
+    public void TryInitializeTimer()
+    {
+        if (HasTimer)
+        {
+            (Predicate as AfterTime).Init();
+        }
+    }
+
+    /// <summary>
+    /// If this transition's predicate is an AfterTime, starts the timer
+    /// </summary>
+    public void TryStartTimer()
+    {
+        if (HasTimer)
+        {
+            (Predicate as AfterTime).Start(Parent);
+        }
+    }
+
+    /// <summary>
+    /// If this transition's predicate is an AfterTime, stops the timer
+    /// </summary>
+    public void TryStopTimer()
+    {
+        if (HasTimer)
+        {
+            (Predicate as AfterTime).Cancel(Parent);
+        }
+    }
+    #endregion
 }

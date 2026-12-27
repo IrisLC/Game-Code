@@ -1,9 +1,7 @@
 using UnityEngine;
 using UnityEditor;
 using System.IO;
-using System;
 using System.Collections.Generic;
-using Unity.VisualScripting;
 
 
 public class PositionReader : EditorWindow

@@ -28,6 +28,10 @@ public class EnemyBody : MonoBehaviour, IControllable
     /// </summary>
     [Header("Navigation")]
     [SerializeField] float Speed;
+    [SerializeField] float SlowSpeed;
+    [SerializeField] float FastSpeed;
+    public enum Speeds { Normal, Slow, Fast }
+    public Speeds CurrentSpeed = Speeds.Normal;
     /// <summary>
     /// The NavMeshAgent on this body
     /// </summary>
@@ -37,6 +41,21 @@ public class EnemyBody : MonoBehaviour, IControllable
     /// The state the enemy will start in
     /// </summary>
     [SerializeReference] IState InitialState;
+
+    [SerializeField] EnemyData Data;
+
+    [SerializeField] AudioClip attackClip;
+    private AudioSource audioSource;
+
+    /// <summary>
+    /// How much damage to deal to the player
+    /// </summary>
+    [SerializeField] float DamageAmount = 10;
+
+
+
+    public bool UsesSpikes;
+    public SpikePool spikePool;
 
     /// <summary>
     /// The player in the maze
@@ -50,28 +69,42 @@ public class EnemyBody : MonoBehaviour, IControllable
     internal static bool isDebugging;
 #endif
 
+    [SerializeField] bool AttackWithoutAnimation;
+
     void Awake()
     {
+
         // Makes sure initialState has been set
         Assert.IsNotNull(InitialState);
 
         Nav = gameObject.GetComponent<NavMeshAgent>();
         AnimationController = GetComponent<Animator>();
 
-        // Create the controller
-        Controller = new EnemyBrain(this, InitialState, Transitions);
+        if (UsesSpikes)
+        {
+            // If the enemy uses spikes then they don't get affected by the slow
+            int areaIndex = NavMesh.GetAreaFromName("Spike");
+            if (areaIndex != -1)
+            {
+                Nav.SetAreaCost(areaIndex, 1);
+            }
+        }
     }
 
     // Start is called once before the first execution of Update after the MonoBehaviour is created
     void Start()
     {
-        Player = Referencer.AnxietyReferences.PlayerScript;
+        audioSource = GetComponent<AudioSource>();
+        Player = ServiceLocator<PlayerMain>.GetService();
+        // Create the controller
+        Controller = new EnemyBrain(this, Data, InitialState, Transitions);
     }
 
     // Update is called once per frame
     void Update()
     {
         Controller?.Tick();
+        Nav.speed = GetSpeed();
     }
 
     public void Move(Vector3 target)
@@ -83,10 +116,27 @@ public class EnemyBody : MonoBehaviour, IControllable
 
     public void Attack()
     {
+        if (AttackWithoutAnimation)
+        {
+            DamagePlayer();
+        }
+        else
+        {
 #if UNITY_EDITOR
-        if (isDebugging) Debug.Log(AnimationController.GetBool("isAttacking?"));
+            if (isDebugging) Debug.Log(AnimationController.GetBool("isAttacking?"));
 #endif
-        AnimationController.SetBool("isAttacking?", true);
+            AnimationController.SetBool("isAttacking?", true);
+            if (attackClip == null)
+            {
+
+            }
+            else
+            {
+                audioSource.PlayOneShot(attackClip);
+            }
+
+        }
+
     }
 
     /// <summary>
@@ -97,7 +147,20 @@ public class EnemyBody : MonoBehaviour, IControllable
 #if UNITY_EDITOR
         if (isDebugging) Debug.Log("Attack");
 #endif
-        Player.damagePlayer();
+        Player.damagePlayer(DamageAmount);
         AnimationController.SetBool("isAttacking?", false);
+    }
+
+    public float GetSpeed()
+    {
+        switch (CurrentSpeed)
+        {
+            case Speeds.Slow:
+                return SlowSpeed;
+            case Speeds.Fast:
+                return FastSpeed;
+            default:
+                return Speed;
+        }
     }
 }

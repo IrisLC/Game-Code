@@ -26,12 +26,24 @@ public class OfficePlayerMain : MonoBehaviour
     [Header("Interactions")]
     [SerializeField] float InteractionCheckDistance = 10f;
 
+    /// <summary>
+    /// The spot at which a picked up object will be held
+    /// </summary>
+    [SerializeField] Transform BoxHoldPosition;
+    /// <summary>
+    /// The spot at which a picked up object will be held
+    /// </summary>
+    [SerializeField] Transform PaperHoldPosition;
+    /// <summary>
+    /// The paper object being held
+    /// </summary>
+    public GameObject HeldObject;
+
     void Awake()
     {
+        ServiceLocator<OfficePlayerMain>.ProvideService(this);
         pRef = GetComponent<OfficePlayerReferences>();
         Controller = gameObject.GetOrAdd<CharacterController>();
-
-
     }
 
     // Start is called once before the first execution of Update after the MonoBehaviour is created
@@ -55,7 +67,6 @@ public class OfficePlayerMain : MonoBehaviour
     }
 
 
-
     /// <summary>
     /// Interacts with an item
     /// </summary>
@@ -64,6 +75,30 @@ public class OfficePlayerMain : MonoBehaviour
         if (InteractionCheck(out Interactable interactable))
         {
             interactable.Use();
+        }
+    }
+
+    public void PickupPaper(GameObject paper)
+    {
+        if (HeldObject == null)
+        {
+            HeldObject = paper;
+            paper.transform.SetParent(PaperHoldPosition.transform);
+
+            paper.transform.localPosition = Vector3.zero;
+            paper.transform.localRotation = Quaternion.Euler(Vector3.zero);
+        }
+    }
+
+    public void PickupTea(GameObject tea)
+    {
+        if (HeldObject == null)
+        {
+            HeldObject = tea;
+            tea.transform.SetParent(BoxHoldPosition.transform);
+
+            tea.transform.localPosition = Vector3.zero;
+            tea.transform.localRotation = Quaternion.Euler(Vector3.zero);
         }
     }
 
@@ -79,6 +114,12 @@ public class OfficePlayerMain : MonoBehaviour
         {
             if (hit.transform.gameObject.TryGetComponent(out Interactable interactable))
             {
+                if (interactable.gameObject.tag == "TeaBox")
+                {
+                    PickupTea(interactable.gameObject);
+                    OutedInteractable = null;
+                    return false;
+                }
                 if (interactable.type == Interactable.InteractionType.LookAt)
                 {
                     OutedInteractable = interactable;

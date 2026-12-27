@@ -114,7 +114,7 @@ public class EmailTaskFactory
         ContainerRect = Container.GetComponent<RectTransform>();
 
         // Set the containers parent to be the local EmailHolder object
-        Container.transform.SetParent(Referencer.OfficeReferences.EmailHolder.transform, false);
+        Container.transform.SetParent(GORegistry.GetObject(GORegistry.KnownKeys.EmailHolder).transform, false);
         ContainerRect.ForceUpdateRectTransforms();
 
         // Get the text gameObject, and assign the Email's text
@@ -147,6 +147,7 @@ public class EmailTaskFactory
 
         // Assign the text fields
         logic.TaskName = email.Name;
+        Container.transform.Find("Direction").gameObject.GetComponent<TextMeshProUGUI>().richText = true;
         Container.transform.Find("Direction").gameObject.GetComponent<TextMeshProUGUI>().SetText(email.Description);
         Container.transform.Find("titleOfEmail").gameObject.GetComponent<TextMeshProUGUI>().SetText(email.Name);
 

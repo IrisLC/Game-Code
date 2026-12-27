@@ -1,5 +1,4 @@
 using System;
-using UnityEditor;
 using UnityEngine;
 
 /// <summary>
@@ -21,6 +20,11 @@ public class EStateChase : IState
     /// </summary>
     bool ShouldRepath;
 
+    /// <summary>
+    /// How far from the player should the enemy get before being marked as taskComplete
+    /// </summary>
+    float targetDistance = 1;
+
 
     public void OnInitialize(IStateMachineUser parent)
     {
@@ -33,6 +37,7 @@ public class EStateChase : IState
 
     public void OnEnter()
     {
+        Parent.taskCompletion = IStateMachineUser.TaskCompletion.Incomplete;
         ShouldRepath = true;
 
         // start the timer
@@ -40,7 +45,7 @@ public class EStateChase : IState
         RepathTimer.Start();
 
 #if UNITY_EDITOR
-        if (EnemyBody.isDebugging) Debug.Log($"EStateChase: {Parent.GetParentTransform().gameObject} Chase");
+        if (EnemyBody.isDebugging) Debug.Log($"EStateChase: {Parent.transform.gameObject} Chase");
 #endif
     }
 
@@ -49,7 +54,7 @@ public class EStateChase : IState
         RepathTimer.Pause();
 
 #if UNITY_EDITOR
-        if (EnemyBody.isDebugging) Debug.Log($"EStateChase: {Parent.GetParentTransform().gameObject} Leave Chase");
+        if (EnemyBody.isDebugging) Debug.Log($"EStateChase: {Parent.transform.gameObject} Leave Chase");
 #endif
     }
 
@@ -64,6 +69,12 @@ public class EStateChase : IState
             ShouldRepath = false;
             RepathTimer.Reset();
             RepathTimer.Start();
+        }
+
+        if (Parent.taskCompletion == IStateMachineUser.TaskCompletion.Incomplete &&
+            Vector3.Distance(Parent.transform.position, Parent.Player.transform.position) < targetDistance)
+        {
+            Parent.taskCompletion = IStateMachineUser.TaskCompletion.Succeeded;
         }
     }
 

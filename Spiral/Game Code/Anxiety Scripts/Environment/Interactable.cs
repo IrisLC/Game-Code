@@ -1,7 +1,6 @@
 
 using System.Collections;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 
 
 public abstract class Interactable : MonoBehaviour
@@ -59,13 +58,14 @@ public abstract class Interactable : MonoBehaviour
     // Start is called once before the first execution of Update after the MonoBehaviour is created
     void Start()
     {
-        if (GameManager.CurrentSceneType == GameManager.SceneTypes.Office)
+        OfficeCamera officeCamera = ServiceLocator<OfficeCamera>.GetService();
+        if (GameManager.CurrentLevelType == GameManager.LevelTypes.Office && officeCamera && officeCamera.gameObject)
         {
-            Player = Referencer.OfficeReferences.officeCamera.gameObject;
+            Player = officeCamera.gameObject;
         }
-        else if (GameManager.CurrentSceneType == GameManager.SceneTypes.Anxiety)
+        else if (GameManager.CurrentLevelType == GameManager.LevelTypes.Spiral && GORegistry.GetObject(GORegistry.KnownKeys.SpiralPlayer))
         {
-            Player = Referencer.AnxietyReferences.PlayerGameObject;
+            Player = GORegistry.GetObject(GORegistry.KnownKeys.SpiralPlayer);
         }
 
         CustomStart();

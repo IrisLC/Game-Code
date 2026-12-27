@@ -1,5 +1,6 @@
 
 using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
 
 public class SubmittedIRQueue : MonoBehaviour
@@ -22,9 +23,15 @@ public class SubmittedIRQueue : MonoBehaviour
     public static bool CurrentCompletion { get => SubmittedIRs.Peek().completion; }
     public static bool IsEmpty { get => SubmittedIRs.Count == 0; }
 
+    public static int Count => SubmittedIRs.Count;
+
     void Awake()
     {
-        SubmittedIRs.Clear();
+        if (!IsEmpty)
+        {
+            OnChange();
+            Debug.Log("Submitted IR Queue length " + SubmittedIRs.Count);
+        }
     }
 
     public static void AddIncidentReport(string Name, string Text, bool Completion)
@@ -41,11 +48,11 @@ public class SubmittedIRQueue : MonoBehaviour
     {
         if (IsEmpty)
         {
-            Referencer.OfficeReferences.PaperRendererText.SetText("");
+            GORegistry.GetObject(GORegistry.KnownKeys.PaperRenderer).GetComponent<TextMeshProUGUI>().SetText("");
         }
         else
         {
-            Referencer.OfficeReferences.PaperRendererText.SetText(SubmittedIRs.Peek().text);
+            GORegistry.GetObject(GORegistry.KnownKeys.PaperRenderer).GetComponent<TextMeshProUGUI>().SetText(SubmittedIRs.Peek().text);
         }
 
 

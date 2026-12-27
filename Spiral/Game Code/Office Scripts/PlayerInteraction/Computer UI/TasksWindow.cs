@@ -25,38 +25,59 @@ public class TasksWindow : ComputerWindow
     public GameObject WeatherBody;
 
     public GameObject PTOBody;
+
+    public GameObject ShippingBody;
     /// <summary>
     /// An enum for the different possible tabs on the computer
     /// </summary>
     [Serializable]
-    public enum ComputerPage { Tasks = 0, Emails = 1, Printing = 2, Incidents = 3, Weather = 4, PTO = 5 }
+    public enum ComputerPage { Tasks = 0, Emails = 1, Printing = 2, Incidents = 3, Weather = 4, PTO = 5, Shipping = 6 }
 
     GameObject ActiveEmail;
     bool isActiveEmailTask;
     GameObject ActiveIR;
     GameObject ActiveWeather;
+    GameObject ActivePTO;
+
+    GameObject ActiveShipping;
+
+    /// <summary>
+    /// Set for Email Data that may be received between Awake and Start methods,
+    ///  avoids duplicate data in the event of an email being sent before Start is called
+    /// </summary>
+    HashSet<IncomingEmailData> EmailDataOnComputer = new();
 
     List<GameObject> ReceivedEmails = new();
     // Start is called once before the first execution of Update after the MonoBehaviour is created
 
     void Awake()
     {
+        ServiceLocator<TasksWindow>.ProvideService(this);
         TabBodies.Add(TaskBody);
         TabBodies.Add(PrintBody);
         TabBodies.Add(EmailBody);
         TabBodies.Add(IncidentBody);
         TabBodies.Add(WeatherBody);
-        //TabBodies.Add(PTOBody);
+        TabBodies.Add(PTOBody);
+        TabBodies.Add(ShippingBody);
+        EmailDataOnComputer.Clear();
 
         ParentAwake();
+
+        IncomingEmailSender.EmailSent += OnReceiveEmail;
     }
 
-    void Start()
+    protected override void Start()
     {
-        Referencer.OfficeReferences.Computer.tasksWindow = this;
+        base.Start();
+        ServiceLocator<ComputerScript>.GetService().tasksWindow = this;
 
         foreach (IncomingEmailData data in OfficeManager.ReceivedEmails)
         {
+            if (EmailDataOnComputer.Contains(data))
+            {
+                continue;
+            }
             GameObject email = IncomingEmailSender.CreateIncomingEmailObject(data);
             IncomingEmailSender.CreateIncomingEmailButton(email, data);
             ReceivedEmails.Add(email);
@@ -64,19 +85,20 @@ public class TasksWindow : ComputerWindow
         }
     }
 
-    void OnEnable()
-    {
-        IncomingEmailSender.EmailSent += OnReceiveEmail;
-    }
-
-    void OnDisable()
+    void OnDestroy()
     {
         IncomingEmailSender.EmailSent -= OnReceiveEmail;
     }
 
     void OnReceiveEmail(IncomingEmailData data, GameObject email)
     {
+        if (email == null)
+        {
+            return;
+        }
+
         ReceivedEmails.Add(email);
+        EmailDataOnComputer.Add(data);
         email.SetActive(false);
     }
 
@@ -113,12 +135,16 @@ public class TasksWindow : ComputerWindow
                 TaskBody.SetActive(true);
                 break;
             case ComputerPage.Weather:
-                Debug.Log("Weather");
                 WeatherBody.SetActive(true);
                 UpdateTask(ActiveWeather, ATask.TaskType.Weather);
                 break;
             case ComputerPage.PTO:
                 PTOBody.SetActive(true);
+                UpdateTask(ActivePTO, ATask.TaskType.PTO);
+                break;
+            case ComputerPage.Shipping:
+                ShippingBody.SetActive(true);
+                UpdateTask(ActiveShipping, ATask.TaskType.PTO);
                 break;
             default:
                 Debug.LogWarning("Tab type is not implemented");
@@ -146,6 +172,8 @@ public class TasksWindow : ComputerWindow
 
     public void OpenPTO() => OpenTab(ComputerPage.PTO);
 
+    public void OpenShipping() => OpenTab(ComputerPage.Shipping);
+
     /// <summary>
     /// Goes from one active task to the adjacent active task of the same type, either next or previous.
     /// </summary>
@@ -154,7 +182,7 @@ public class TasksWindow : ComputerWindow
     {
         ComputerPage page = (ComputerPage)currentTab;
 
-        if (page == ComputerPage.Emails && incomingEmail)
+        if ((page == ComputerPage.Emails && incomingEmail) || OfficeManager.IsInIntro)
         {
             foreach (GameObject email in TaskManager.GetTaskTypeList(ATask.TaskType.Email))
             {
@@ -177,9 +205,6 @@ public class TasksWindow : ComputerWindow
 
             UpdateTask((ATask.TaskType)page, ref index);
         }
-
-
-
     }
 
     /// <summary>
@@ -221,7 +246,15 @@ public class TasksWindow : ComputerWindow
                 break;
             case ATask.TaskType.Weather:
                 ActiveWeather = active;
+                GORegistry.GetObject(GORegistry.KnownKeys.WeatherHolder).SetActive(true);
                 break;
+            case ATask.TaskType.PTO:
+                ActivePTO = active;
+                break;
+            case ATask.TaskType.Shipping:
+                ActiveShipping = active;
+                break;
+
         }
     }
 
@@ -234,14 +267,7 @@ public class TasksWindow : ComputerWindow
     {
         if (taskType == ATask.TaskType.Email && !isActiveEmailTask)
         {
-            foreach (GameObject email in TaskManager.GetTaskTypeList(ATask.TaskType.Email))
-            {
-                email.SetActive(false);
-            }
-            foreach (GameObject email in ReceivedEmails)
-            {
-                email.SetActive(false);
-            }
+            HideAllEmails();
 
             Prefab?.SetActive(true);
 
@@ -278,7 +304,14 @@ public class TasksWindow : ComputerWindow
                 // PrintIndex = TypeList.IndexOf(Prefab);
                 break;
             case ATask.TaskType.Weather:
+                if (ActiveWeather != null || Prefab != null)
+                {
+                    GORegistry.GetObject(GORegistry.KnownKeys.WeatherHolder).SetActive(true);
+                }
                 ActiveWeather = Prefab != null ? Prefab : TypeList[0];
+                break;
+            case ATask.TaskType.PTO:
+                ActivePTO = Prefab != null ? Prefab : TypeList[0];
                 break;
         }
     }
@@ -295,5 +328,18 @@ public class TasksWindow : ComputerWindow
         WeatherTask task = ActiveWeather.GetComponent<WeatherTask>();
         task.playerInput = AsPredicted;
         task.Submit();
+        GORegistry.GetObject(GORegistry.KnownKeys.WeatherHolder).SetActive(false);
+    }
+
+    public void HideAllEmails()
+    {
+        foreach (GameObject email in TaskManager.GetTaskTypeList(ATask.TaskType.Email))
+        {
+            email.SetActive(false);
+        }
+        foreach (GameObject email in ReceivedEmails)
+        {
+            email.SetActive(false);
+        }
     }
 }

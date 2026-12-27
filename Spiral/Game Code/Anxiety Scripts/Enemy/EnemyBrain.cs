@@ -3,6 +3,8 @@ using UnityEngine;
 
 public class EnemyBrain : IStateMachineUser
 {
+    // state machine variables
+    #region
     /// <summary>
     /// The state that this AI will start in.
     /// </summary>
@@ -11,7 +13,12 @@ public class EnemyBrain : IStateMachineUser
     /// The state machine for this enemy.
     /// </summary>
     StateMachine stateMachine;
+    public IStateMachineUser.TaskCompletion taskCompletion { get; set; }
 
+    public Vector3 target;
+    #endregion
+    // external gameObject variables
+    #region 
     /// <summary>
     /// The body that this brain is attached to.
     /// </summary>
@@ -24,18 +31,18 @@ public class EnemyBrain : IStateMachineUser
     /// <summary>
     /// A shortcut for the transform of the body the brain is attached to.
     /// </summary>
-    Transform transform { get => Body.GetTransform(); }
-
-    //TODO: Change floats to scriptable objects.
-
+    public Transform transform { get => Body.GetTransform(); }
+    #endregion
+    //vision variables
+    #region
     /// <summary>
     /// How far away the AI can see other entities.
     /// </summary>
-    float VisionDistance = 30f;
+    float VisionDistance;
     /// <summary>
     /// The angle of the vision cone for this AI. Measured in degrees.
     /// </summary>
-    float VisionAngle = 90f;
+    float VisionAngle;
     /// <summary>
     /// Whether or not the AI sees the player.
     /// </summary>
@@ -44,6 +51,7 @@ public class EnemyBrain : IStateMachineUser
     /// Whether or not the AI is still interested enough in the player to chase them after losing sight.
     /// </summary>
     public bool IsInterestedInPlayer { get; private set; }
+
     /// <summary>
     /// The timer that marks how long the AI will continue to chase after the player before giving up after losing line of sight.
     /// </summary>
@@ -51,8 +59,10 @@ public class EnemyBrain : IStateMachineUser
     /// <summary>
     /// How long (in seconds) the InterestTimer is.
     /// </summary>
-    float InterestTimerLength = 5f;
-
+    float InterestTimerLength;
+    #endregion
+    // Attack variables
+    #region 
     /// <summary>
     /// The timer that marks the cooldown for the entity's attack.
     /// </summary>
@@ -60,20 +70,21 @@ public class EnemyBrain : IStateMachineUser
     /// <summary>
     /// How long the cooldown of the entity's attack is.
     /// </summary>
-    float TimeBetweenAttacks = 1.75f;
+    float TimeBetweenAttacks;
     /// <summary>
     /// How close the entity must be to the target before it can attack.
     /// </summary>
-    float AttackDistance = 2f;
+    float AttackDistance;
     /// <summary>
     /// Whether or not the entity's attack is off cooldown
     /// </summary>
     bool CanAttack = true;
-
+    #endregion
 #if UNITY_EDITOR
     //Debug variables
     internal static bool ShowEnemyVisionCones;
 #endif
+
 
     /// <summary>
     /// Constructor, creates the state machine and timers
@@ -81,21 +92,26 @@ public class EnemyBrain : IStateMachineUser
     /// <param name="Parent">The Body this brain is attached to</param>
     /// <param name="initial">the state this enemy will start in</param>
     /// <param name="transitions">the list of transitions around which to build the state machine</param>
-    public EnemyBrain(IControllable Parent, IState initial, List<StateTransition> transitions)
+    public EnemyBrain(IControllable Parent, EnemyData data, IState initial, List<StateTransition> transitions)
     {
         Body = Parent;
-        InitialState = initial;
-        stateMachine = new StateMachine(this, transitions);
 
-        if (Referencer.AnxietyReferences.PlayerGameObject)
-        {
-            Player = Referencer.AnxietyReferences.PlayerGameObject;
-        }
-        // Backup incase the Referencer value was not set
-        else
+        VisionDistance = data.VisionDistance;
+        VisionAngle = data.VisionAngle;
+        InterestTimerLength = data.InterestTimerLength;
+        TimeBetweenAttacks = data.TimeBetweenAttacks;
+        AttackDistance = data.AttackDistance;
+
+        InitialState = initial;
+
+        Player = GORegistry.GetObject(GORegistry.KnownKeys.SpiralPlayer);
+
+        if (!Player)
         {
             Player = GameObject.FindGameObjectWithTag("Player");
         }
+
+        stateMachine = new StateMachine(this, transitions);
 
         // Setup the timers that dictate the AI's actions
         InterestTimer = new CountdownTimer(InterestTimerLength);
@@ -166,7 +182,7 @@ public class EnemyBrain : IStateMachineUser
             {
                 // We have seen the player if we get here
 #if UNITY_EDITOR
-                if (EnemyBody.isDebugging) Debug.Log($"EnemyBrain: {GetParentTransform().gameObject} Sees Player");
+                if (EnemyBody.isDebugging) Debug.Log($"EnemyBrain: {transform.gameObject} Sees Player");
 #endif
 
                 SeesPlayer = true;
@@ -196,7 +212,6 @@ public class EnemyBrain : IStateMachineUser
 
     public IState GetInitialState() => InitialState;
     public StateMachine GetStateMachine() => stateMachine;
-    public Transform GetParentTransform() => transform;
 
     // Static Methods
 

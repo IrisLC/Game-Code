@@ -21,7 +21,11 @@ public class OfficePlayerLook : MonoBehaviour
     void Awake()
     {
         pRef = GetComponent<OfficePlayerReferences>();
-        gameObject.SetActive(false);
+        if (!OfficeManager.IsInIntro)
+        {
+            gameObject.SetActive(false);
+        }
+
     }
 
     // Start is called once before the first execution of Update after the MonoBehaviour is created
@@ -31,6 +35,8 @@ public class OfficePlayerLook : MonoBehaviour
 
         Cursor.visible = false;
         Cursor.lockState = CursorLockMode.Locked;
+
+
     }
 
 

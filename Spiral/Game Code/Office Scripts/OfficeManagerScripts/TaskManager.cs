@@ -6,10 +6,8 @@ using Unity.VisualScripting;
 using UnityEngine;
 using UnityEngine.Assertions;
 
-using OfficeRefs = Referencer.OfficeReferences;
-
 [Serializable]
-public class TaskManager
+public class TaskManager : IDisposable
 {
     [Header("Tasks")]
     /// <summary>
@@ -24,7 +22,7 @@ public class TaskManager
 
     HashSet<string> CompletedTasks = new();
 
-    List<string> PrintTasks = new();
+    static List<string> PrintTasks = new();
     /// <summary>
     /// The buttons on the TODO list that will take the player to the task
     /// </summary>
@@ -38,6 +36,8 @@ public class TaskManager
     /// </summary>
     static List<GameObject> IRs = new List<GameObject>();
     static List<GameObject> Weathers = new List<GameObject>();
+    static List<GameObject> PTOs = new List<GameObject>();
+    static List<GameObject> Shippings = new List<GameObject>();
     /// <summary>
     /// The number of activeTasks the player has left
     /// </summary>
@@ -45,7 +45,7 @@ public class TaskManager
     /// <summary>
     /// The number of tasks the player has finished today
     /// </summary>
-    public int finishedTasks;
+    public int finishedTasks = 0;
     /// <summary>
     /// The total number of tasks the player needs to finish today
     /// </summary>
@@ -65,25 +65,24 @@ public class TaskManager
     // Subscribe to events
     public TaskManager()
     {
-
         // Create the tasks
         OfficeManager.OnDayStart += DaySetup;
         // The lists will be repopulated when we resume the day so we clear the lists to prevent duplicates
         OfficeManager.OnDayPaused += ClearLists;
         // Recreates tasks that had been active before entering the Anxiety Scene
         OfficeManager.OnDayResume += RecreateTasks;
+
+        ServiceLocator<TaskManager>.ProvideService(this);
     }
 
     // Destructor, Unsubscribe from events
-    ~TaskManager()
+    public void Dispose()
     {
         OfficeManager.OnDayStart -= DaySetup;
         OfficeManager.OnDayPaused -= ClearLists;
         OfficeManager.OnDayResume -= RecreateTasks;
 
-        Emails.Clear();
-        IRs.Clear();
-        Weathers.Clear();
+        ClearLists();
     }
 
     /// <summary>
@@ -91,8 +90,7 @@ public class TaskManager
     /// </summary>
     void DaySetup()
     {
-        finishedTasks = 0;
-        CreateTasks(OfficeRefs.dailyModifiers.GetTasks());
+        CreateTasks(ServiceLocator<DailyModifiers>.GetService().GetTasks());
 
         //For if there are unfinished tasks from previous days
         if (ActiveTasks.Count != 0)
@@ -101,7 +99,7 @@ public class TaskManager
             RecreateTasks();
         }
 
-        TimeForNextTask = OfficeManager.TimeLeftInDay.InitialTime - OfficeRefs.dailyModifiers.GetTimeBeforeFirstTask();
+        TimeForNextTask = OfficeManager.TimeLeftInDay.InitialTime - ServiceLocator<DailyModifiers>.GetService().GetTimeBeforeFirstTask();
 
     }
 
@@ -120,7 +118,6 @@ public class TaskManager
                 UnassignedTasks.Add(block);
             }
         }
-
     }
 
     /// <summary>
@@ -135,11 +132,15 @@ public class TaskManager
         // Loop around ActiveTasks, recreating each one, until we've completed a single loop
         for (int i = 0; i < count; ++i)
         {
-            AddTaskByBlock(null, AssignedBlocks[0]);
+            foreach (TaskPrefab taskPrefab in AssignedBlocks[i].Tasks)
+            {
+                ActiveTasks.Remove(taskPrefab);
+            }
 
-            // Task will be put back at the end
-            AssignedBlocks.Remove(AssignedBlocks[0]);
+            AddTaskByBlock(null, AssignedBlocks[i]);
         }
+
+        Debug.Log("PrintTasks length " + PrintTasks.Count);
     }
 
     /// <summary>
@@ -170,7 +171,7 @@ public class TaskManager
             AddTask(taskInBlock);
         }
 
-        GameObject toDoBLock = MonoBehaviour.Instantiate(Resources.Load("toDoBlock") as GameObject, OfficeRefs.TodoList.transform);
+        GameObject toDoBLock = MonoBehaviour.Instantiate(Resources.Load("toDoBlock") as GameObject, GORegistry.GetObject(GORegistry.KnownKeys.ToDoList).transform);
         toDoBLock.GetComponent<TaskBlockProcessor>().Init(block);
         foreach (string name in CompletedTasks)
         {
@@ -202,11 +203,11 @@ public class TaskManager
 
 
         //Create the Button in the todoList
-        CreateButton(task, OfficeRefs.ButtonPrefab, GetButtonHolder(task.Task.Type));
+        CreateButton(task, ServiceLocator<OfficeManager>.GetService().buttonPrefab, GetButtonHolder(task.Task.Type));
 
         if (task.Task.Type == ATask.TaskType.IncidentReport)
         {
-            PrintTasks.Add(task.Task.TaskName);
+            if (!PrintTasks.Contains(task.Task.name)) PrintTasks.Add(task.Task.TaskName);
         }
 
         task.TaskUIObject.SetActive(false);
@@ -246,7 +247,11 @@ public class TaskManager
         // Play the Incorrect animation if the player failed the task
         if (!Correct)
         {
-            OfficeRefs.ScreenFlash.SetTrigger("ScreenFlash");
+            GORegistry.GetObject(GORegistry.KnownKeys.TaskDoneFlash)?.GetComponent<Animator>()?.SetTrigger("ScreenFlash");
+        }
+        else
+        {
+            GORegistry.GetObject(GORegistry.KnownKeys.TaskDoneFlash)?.GetComponent<Animator>()?.SetTrigger("CorrectScreenFlash 0");
         }
 
         if (task.Type == ATask.TaskType.Print)
@@ -319,8 +324,9 @@ public class TaskManager
         Emails.Clear();
         IRs.Clear();
         Buttons.Clear();
-        PrintTasks.Clear();
         Weathers.Clear();
+        PTOs.Clear();
+        Shippings.Clear();
     }
 
     /// <summary>
@@ -334,11 +340,14 @@ public class TaskManager
         {
             case ATask.TaskType.Email:
                 return Emails;
-
             case ATask.TaskType.IncidentReport:
                 return IRs;
             case ATask.TaskType.Weather:
                 return Weathers;
+            case ATask.TaskType.PTO:
+                return PTOs;
+            case ATask.TaskType.Shipping:
+                return Shippings;
             default:
                 Debug.LogError("Unexpected Type Given, Null Type List Returned");
                 return null;
@@ -350,14 +359,19 @@ public class TaskManager
         switch (type)
         {
             case ATask.TaskType.Email:
-                return OfficeRefs.EmailHolder.transform;
+                return GORegistry.GetObject(GORegistry.KnownKeys.EmailHolder).transform;
 
             case ATask.TaskType.IncidentReport:
-                return OfficeRefs.IRHolder.transform;
+                return GORegistry.GetObject(GORegistry.KnownKeys.IRHolder).transform;
 
             case ATask.TaskType.Weather:
-                return OfficeRefs.WeatherHolder.transform;
+                return GORegistry.GetObject(GORegistry.KnownKeys.WeatherHolder).transform;
 
+            case ATask.TaskType.PTO:
+                return GORegistry.GetObject(GORegistry.KnownKeys.PTOHolder).transform;
+
+            case ATask.TaskType.Shipping:
+                return GORegistry.GetObject(GORegistry.KnownKeys.ShippingHolder).transform;
             default:
                 return null;
         }
@@ -368,14 +382,19 @@ public class TaskManager
         switch (type)
         {
             case ATask.TaskType.Email:
-                return OfficeRefs.OutgoingEmailButtonHolder;
+                return GORegistry.GetObject(GORegistry.KnownKeys.OutgoingEmailButtonHolder);
 
             case ATask.TaskType.IncidentReport:
-                return OfficeRefs.IncidentReportButtonHolder;
+                return GORegistry.GetObject(GORegistry.KnownKeys.IRButtonHolder);
 
             case ATask.TaskType.Weather:
-                return OfficeRefs.WeatherButtonHolder;
+                return GORegistry.GetObject(GORegistry.KnownKeys.WeatherButtonHolder);
 
+            case ATask.TaskType.PTO:
+                return GORegistry.GetObject(GORegistry.KnownKeys.PTOButtonHolder);
+
+            case ATask.TaskType.Shipping:
+                return GORegistry.GetObject(GORegistry.KnownKeys.ShippingButtonHolder);
             default:
                 return null;
         }

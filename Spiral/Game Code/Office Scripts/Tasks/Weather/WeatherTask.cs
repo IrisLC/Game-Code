@@ -1,5 +1,7 @@
 using System.Collections;
+using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 
 public class WeatherTask : ATask
 {
@@ -22,8 +24,8 @@ public class WeatherTask : ATask
     protected override void OnDestroy()
     {
         base.OnDestroy();
-        Referencer.OfficeReferences.WeatherImage.sprite = null;
-        Referencer.OfficeReferences.WeatherText.SetText("");
+        GORegistry.GetObject(GORegistry.KnownKeys.WeatherImage).GetComponent<Image>().sprite = null;
+        GORegistry.GetObject(GORegistry.KnownKeys.WeatherText).GetComponent<TextMeshProUGUI>().SetText("");
     }
 
     /// <summary>
@@ -34,8 +36,8 @@ public class WeatherTask : ATask
     IEnumerator SetChanges()
     {
         yield return null;
-        Referencer.OfficeReferences.WeatherImage.sprite = image;
-        Referencer.OfficeReferences.WeatherText.SetText(placeName);
+        GORegistry.GetObject(GORegistry.KnownKeys.WeatherImage).GetComponent<Image>().sprite = image;
+        GORegistry.GetObject(GORegistry.KnownKeys.WeatherText).GetComponent<TextMeshProUGUI>().SetText(placeName);
         Canvas.ForceUpdateCanvases();
     }
 

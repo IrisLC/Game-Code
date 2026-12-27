@@ -1,7 +1,10 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
+using TMPro;
 using UnityEngine;
+using UnityEngine.Assertions;
 using UnityEngine.SceneManagement;
 
 public class GameManager : MonoBehaviour
@@ -13,56 +16,64 @@ public class GameManager : MonoBehaviour
     /// <summary>
     /// The OfficeManager instance the game is working with
     /// </summary>
-    static OfficeManager officeManager;
+    public static OfficeManager officeManager;
+
+    public bool hasFinishedTutorial;
+
+    //Scenes
+    #region 
+    /// <summary>
+    /// The possible levels that could be active
+    /// </summary>
+    public enum LevelTypes { Null, MainMenu, Office, Spiral, Home, Tutorial, Credits }
+    /// <summary>
+    /// The level we are currently in
+    /// </summary>
+    public static LevelTypes CurrentLevelType = LevelTypes.MainMenu;
+
+
+
+    [SerializeField] SingleSceneReferences singleSceneReferences;
+    static SingleSceneReferences SingleSceneReference;
+    [SerializeField] List<SceneConfigurations> configurationsList = new();
+    static Dictionary<LevelTypes, SceneConfigurations> Configurations = new();
 
     /// <summary>
-    /// The possible scenes that could be active
+    /// The modifiers for each day in the office
     /// </summary>
-    public enum SceneTypes { Menu, Office, Anxiety, Home }
+    [SerializeField] List<DayModifierObject> dayModifiers;
     /// <summary>
-    /// The current type of scene
+    /// If the pause screen should be accessible in the current level
     /// </summary>
-    public static SceneTypes CurrentSceneType { get; private set; }
-
+    bool ShouldHavePauseScreen;
+    static bool isEnteringOfficeFromSpiral;
     /// <summary>
-    /// The scene indexes for all Office scenes in the game, must be in order
+    /// The name of the scene in the current level that should be set to be the active scene type
     /// </summary>
-    [SerializeField] int[] OfficeSceneIndexes;
+    static string ActiveScene;
     /// <summary>
-    /// The scene indexes for all Home scenes in the game, must be in order
+    /// Should we play the office intro sequence
     /// </summary>
-    [SerializeField] int[] HomeSceneIndexes;
+    static bool shouldPlayTutorial;
     /// <summary>
-    /// The scene indexes for all Maze scenes in the game, must be in order
+    /// The AsyncOperations generated when loading a batch of scenes asynchronously. Used to control when scenes load in relation to one another.
     /// </summary>
-    [SerializeField] int[] MazeSceneIndexes;
-
+    static LinkedList<AsyncOperation> AsyncScenesBeingLoaded = new();
     /// <summary>
-    /// The index of the scene we are coming from
+    /// The coroutine running WaitForAsyncScenesToLoad()
     /// </summary>
-    public static int PreviousLevelIndex { get; private set; }
+    static Coroutine AsyncLoadWait;
     /// <summary>
-    /// The index of the scene we are in
+    /// The names of the scenes being loaded in an async batch.
     /// </summary>
-    public static int CurrentLevelIndex { get; private set; }
-    /// <summary>
-    /// The scene index that we should go to when going to an office scene, should change at ends of Office days.
-    /// </summary>
-    public static int CurrentOfficeIndex { get; private set; } = 1;
-    /// <summary>
-    /// The scene index that we should go to when going to a maze scene.
-    /// </summary>
-    public static int CurrentMazeIndex { get; private set; } = 2;
-    /// <summary>
-    /// The scene index that we should go to when going to a home scene.
-    /// </summary>
-    public static int CurrentHomeIndex { get; private set; } = 3;
-
+    static HashSet<string> SceneNamesBeingLoaded = new();
+    #endregion
     /// <summary>
     /// Whether or not the player made it to the goal of the maze they were in
     /// </summary>
     public bool SucceededMaze;
-
+    // Inputs
+    #region 
     /// <summary>
     /// If the playerInput variable has been successfully created
     /// </summary>
@@ -79,6 +90,29 @@ public class GameManager : MonoBehaviour
     /// The AnxietyPLayerActions found in playerInput 
     /// </summary>
     public static PlayerInput.AnxietyPlayerActions AnxietyInputs { get; private set; }
+    #endregion
+
+    public enum Days { Null = 0, Monday = 1, Tuesday = 2, Wednesday = 3, Thursday = 4, Friday = 5 }
+    public static Days CurrentDay { get; private set; } = Days.Monday;
+
+    /// <summary>
+    /// The day of the week to start the game in
+    /// </summary>
+    [Header("Testing Data")]
+    [SerializeField] Days StartingDay;
+    /// <summary>
+    /// The level type to start the game as
+    /// </summary>
+    [SerializeField] LevelTypes StartingLevelType;
+    [SerializeField] int TotalNumberOfDays = 2;
+    /// <summary>
+    /// Should we make sure the office intro sequence plays
+    /// </summary>
+    [SerializeField] bool testPlayTutorial;
+    /// <summary>
+    /// If we are starting the game with a test configuration
+    /// </summary>
+    static bool isTestLoading;
 
 #if UNITY_EDITOR
     /// <summary>
@@ -97,12 +131,41 @@ public class GameManager : MonoBehaviour
         }
         Instance = this;
         DontDestroyOnLoad(gameObject);
+        ServiceLocator<GameManager>.ProvideService(this);
 
-        // Set up references and connect to Scene change event
-        Referencer.gameManager = this;
         SceneManager.sceneLoaded += OnSceneLoad;
+        SingleSceneReference = singleSceneReferences;
+        Assert.IsTrue(SceneManager.GetSceneByBuildIndex(0).name == SingleSceneReference.AlwaysActive,
+            "The scene Always Active must be at build index 0");
 
+        SetupScenes();
+        LoadLevelType(CurrentLevelType);
         SetupInputs();
+    }
+
+    void SetupScenes()
+    {
+        foreach (SceneConfigurations configuration in configurationsList)
+        {
+            Configurations.Add(configuration.SceneType, configuration);
+        }
+
+#if UNITY_EDITOR
+        // So in testing we can set base values and start at different scenes and on different days
+        if (StartingLevelType != LevelTypes.Null)
+        {
+            CurrentLevelType = StartingLevelType;
+            isTestLoading = true;
+        }
+
+        if (StartingDay != Days.Null)
+        {
+            CurrentDay = StartingDay;
+            isTestLoading = true;
+        }
+
+        shouldPlayTutorial = testPlayTutorial;
+#endif
     }
 
     public static void SetupInputs()
@@ -117,13 +180,6 @@ public class GameManager : MonoBehaviour
         }
     }
 
-    // Start is called once before the first execution of Update after the MonoBehaviour is created
-    void Start()
-    {
-        CurrentOfficeIndex = OfficeSceneIndexes[0];
-        CurrentMazeIndex = MazeSceneIndexes[0];
-    }
-
     void OnEnable()
     {
         OfficeInputs.Enable();
@@ -131,44 +187,290 @@ public class GameManager : MonoBehaviour
     }
 
     /// <summary>
-    /// After short time, enters an anxiety attack section
+    /// Handles loading all the scenes that are part of a given level type based on the Scene Configurations
     /// </summary>
-    /// <returns></returns>
-    public IEnumerator EnterAnxietyAttack()
+    /// <param name="levelType"></param>
+    public static void LoadLevelType(LevelTypes levelType)
     {
-        yield return new WaitForSeconds(0.75f);
-        SceneManager.LoadScene(CurrentMazeIndex);
-        officeManager.enabled = false;
+        // If this is called telling us to go to the same level type as we are already in, don't do anything
+        if ((levelType == LevelTypes.Null || (CurrentLevelType == levelType && levelType != LevelTypes.MainMenu))
+                && !isTestLoading)
+        {
+            return;
+        }
+        isTestLoading = false;
+        // the levelType we came from
+        LevelTypes oldLevelType = CurrentLevelType;
+        CurrentLevelType = levelType;
 
-        CurrentSceneType = SceneTypes.Anxiety;
+        switch (levelType)
+        {
+            case LevelTypes.MainMenu:
+                // Other stuff may need to be done when we implement a "return to main menu" button
+                if (oldLevelType == LevelTypes.Credits)
+                {
+                    ResetData();
+                    UnloadAllScenes(true);
+                    LoadScene(SingleSceneReference.AlwaysActive);
+                    return; // When AlwaysActive loads a new GameManager will be created, and it will load the main menu
+                }
+                LoadSingleScene(SingleSceneReference.MainMenu);
+
+                return;
+
+            case LevelTypes.Tutorial:
+                LoadSingleScene(SingleSceneReference.Elevator);
+                return;
+
+            case LevelTypes.Credits:
+                LoadSingleScene(SingleSceneReference.Credits);
+                return;
+
+            case LevelTypes.Office:
+                if (oldLevelType == LevelTypes.Tutorial)
+                {
+                    shouldPlayTutorial = true;
+                }
+
+                isEnteringOfficeFromSpiral = oldLevelType == LevelTypes.Spiral;
+
+                if (CurrentDay == Days.Friday || (int)CurrentDay == Instance.TotalNumberOfDays)
+                {
+                    UnloadAllScenes();
+                    LoadScene(SingleSceneReference.Credits);
+                    return;
+                }
+                goto case LevelTypes.Home; // C# refuses to allow fall through if preceding block has code
+            case LevelTypes.Home:
+            case LevelTypes.Spiral:
+                LoadConfiguration(Configurations[levelType]);
+                return;
+
+        }
     }
 
     /// <summary>
-    /// Loads the current office scene
+    /// Load a series of scene based off of a provided level configuration
     /// </summary>
-    public static void LoadOffice()
+    static void LoadConfiguration(SceneConfigurations configuration)
     {
-        if (CurrentLevelIndex == CurrentOfficeIndex) return;
-        SceneManager.LoadScene(CurrentOfficeIndex);
+        HashSet<string> ActiveScenes = new();
 
-        CurrentSceneType = SceneTypes.Office;
+        // Unload all scenes no longer needed
+        for (int i = 0; i < SceneManager.sceneCount; ++i)
+        {
+            Scene scene = SceneManager.GetSceneAt(i);
+
+            if (scene.name != SingleSceneReference.AlwaysActive && !configuration.SceneNames.Contains(scene.name))
+            {
+                SceneManager.UnloadSceneAsync(scene.name);
+            }
+            else
+            {
+                ActiveScenes.Add(scene.name);
+            }
+        }
+
+        List<string> ScenesToLoad = new();
+
+        // Load all scenes not currently loaded
+        foreach (string scene in configuration.SceneNames)
+        {
+            if (!ActiveScenes.Contains(scene) && scene != "")
+            {
+                ScenesToLoad.Add(scene);
+            }
+        }
+
+        if (configuration.SceneType == LevelTypes.Office && shouldPlayTutorial)
+        {
+            ScenesToLoad.Add(SingleSceneReference.OfficeIntro);
+        }
+
+        LoadSceneBatchAsync(ScenesToLoad);
+        ActiveScene = configuration.ActiveScene;
     }
 
     /// <summary>
-    /// Called when a new scene is loaded, handles transitions and setting up relevant method calls
+    /// Loads a scene based off of the given parameters.
+    /// </summary>
+    /// <param name="name">The name of the scene to load</param>
+    /// <param name="mode">whether to load the scene with LoadSceneMode.Single or as LoadSceneMode.Additive. 
+    ///     Default is Single.</param>
+    /// <param name="isAsync">Whether or not to load the scene asynchronously. Default is false.</param>
+    /// <returns>The AsyncOperation generated by loading a scene asynchronously. 
+    ///     If the scene is not loaded asynchronously will return null.</returns>
+    static AsyncOperation LoadScene(string name, LoadSceneMode mode = LoadSceneMode.Single, bool isAsync = false)
+    {
+
+        if (isAsync)
+        {
+            return SceneManager.LoadSceneAsync(name, mode);
+        }
+        else
+        {
+            SceneManager.LoadScene(name, mode);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Loads a batch of scenes asynchronously and readies them to load as soon to one another as possible, 
+    ///     and for all Start functions in the scene to be called together.
+    /// </summary>
+    /// <param name="scenes">The names of the scenes to load</param>
+    static void LoadSceneBatchAsync(List<string> scenes)
+    {
+        // TODO: Add Loading Screen
+        foreach (string scene in scenes)
+        {
+            if (scene == "")
+            {
+                continue;
+            }
+            AsyncOperation op = LoadScene(scene, LoadSceneMode.Additive, true);
+            op.allowSceneActivation = false; // Scene load will stop at 90%
+            AsyncScenesBeingLoaded.AddFirst(op);
+            SceneNamesBeingLoaded.Add(scene);
+        }
+
+        // If we are already 
+        if (AsyncLoadWait != null)
+        {
+            Debug.LogWarning("Trying to load a batch of scenes before an old batch has finished processing");
+            Instance.StopCoroutine(AsyncLoadWait);
+        }
+
+        AsyncLoadWait = Instance.StartCoroutine(WaitForAsyncScenesToLoad());
+    }
+
+    /// <summary>
+    /// Loads the batch of scenes in AsyncScenesBeingLoaded together. 
+    ///     Does not let any of the scenes finish loading until all of them are near at 90% done. 
+    ///     Additionally, once all scenes are finished loading, will enable all the root objects 
+    ///     so that no scripts in the scenes being loaded will have their start called until 
+    ///     after every script's Awake has been called.
+    /// </summary>
+    static IEnumerator WaitForAsyncScenesToLoad()
+    {
+        bool isDone = false;
+
+        // wait for all scenes to reach 90% load completion
+        while (!isDone)
+        {
+            isDone = true;
+
+            foreach (AsyncOperation op in AsyncScenesBeingLoaded)
+            {
+                if (op.progress < 0.9f)
+                {
+                    isDone = false;
+                    break;
+                }
+            }
+            yield return null;
+        }
+        // Allow all scenes to finish loading
+        foreach (AsyncOperation op in AsyncScenesBeingLoaded)
+        {
+            op.allowSceneActivation = true;
+        }
+
+        isDone = false;
+
+        // Wait for all scenes to finish loading
+        while (!isDone)
+        {
+            isDone = true;
+
+            foreach (AsyncOperation op in AsyncScenesBeingLoaded.Reverse())
+            {
+                if (op.isDone)
+                {
+                    AsyncScenesBeingLoaded.Remove(op);
+                }
+                else
+                {
+                    isDone = false;
+                    break;
+                }
+            }
+            yield return null;
+        }
+
+        AsyncLoadWait = null;
+
+        foreach (string sceneName in SceneNamesBeingLoaded.Reverse())
+        {
+            Scene scene = SceneManager.GetSceneByName(sceneName);
+            foreach (GameObject rootObject in scene.GetRootGameObjects())
+            {
+                rootObject.SetActive(true);
+            }
+            SceneNamesBeingLoaded.Remove(sceneName);
+        }
+
+        if (CurrentLevelType == LevelTypes.Office)
+        {
+            Instance.OnEnteringOffice();
+        }
+
+        // TODO: Takeaway loading screen
+
+    }
+
+    /// <summary>
+    /// Loads a level that should consist of the AlwaysActive scene and one additional scene.
+    /// </summary>
+    /// <param name="sceneName">The scene to be loaded in addition to AlwaysActive</param>
+    static void LoadSingleScene(string sceneName)
+    {
+        UnloadAllScenes();
+        ActiveScene = sceneName;
+        LoadScene(sceneName, LoadSceneMode.Additive);
+    }
+
+    /// <summary>
+    /// Unloads all currently loaded scenes.
+    /// </summary>
+    /// <param name="shouldUnloadAlwaysActive">true iff we should also unload the AlwaysActive scene. 
+    ///     Should only be true when restarting the game.</param>
+    static void UnloadAllScenes(bool shouldUnloadAlwaysActive = false)
+    {
+        AsyncScenesBeingLoaded.Clear();
+        for (int i = 0; i < SceneManager.sceneCount; ++i)
+        {
+            Scene scene = SceneManager.GetSceneAt(i);
+
+            if (shouldUnloadAlwaysActive || scene.name != SingleSceneReference.AlwaysActive)
+            {
+                SceneManager.UnloadSceneAsync(scene.name);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Called when a new scene is loaded
     /// </summary>
     /// <param name="scene">The scene that was just loaded</param>
     /// <param name="mode">Whether the load was additive or a solo scene</param>
     void OnSceneLoad(Scene scene, LoadSceneMode mode)
     {
-        PreviousLevelIndex = CurrentLevelIndex;
-        CurrentLevelIndex = scene.buildIndex;
-
-        //If we are entering into the office
-        if (CurrentLevelIndex == CurrentOfficeIndex)
+        if (scene.name == ActiveScene)
         {
-            OnEnteringOffice();
+            SceneManager.SetActiveScene(scene);
         }
+
+        // If this scene is being loaded as part of an async batch then disable all the root objects so Start is not called yet.
+        if (mode == LoadSceneMode.Additive && SceneNamesBeingLoaded.Contains(scene.name)
+            && scene.name != SingleSceneReference.AlwaysActive)
+        {
+            foreach (GameObject rootObject in scene.GetRootGameObjects())
+            {
+                rootObject.SetActive(false);
+            }
+        }
+
     }
 
     /// <summary>
@@ -177,7 +479,7 @@ public class GameManager : MonoBehaviour
     void OnEnteringOffice()
     {
         // If we came from the maze, resume the office day, otherwise start a new day
-        if (PreviousLevelIndex == CurrentMazeIndex)
+        if (isEnteringOfficeFromSpiral)
         {
             Cursor.visible = true;
             Cursor.lockState = CursorLockMode.Confined;
@@ -193,23 +495,45 @@ public class GameManager : MonoBehaviour
         {
             if (officeManager == null)
             {
-                officeManager = OfficeManager.GetOfficeManager();
+                officeManager = ServiceLocator<OfficeManager>.GetService();
+                officeManager.gameObject.SetActive(true);
             }
             else
             {
-                officeManager?.StartDay();
+                CurrentDay++;
+                officeManager.StartDay();
             }
+
+            GORegistry.GetObject(GORegistry.KnownKeys.DayText)
+                .GetComponent<TextMeshProUGUI>().SetText(CurrentDay.ToString());
+            Canvas.ForceUpdateCanvases();
+            shouldPlayTutorial = false;
         }
+    }
+
+    public void SetDailyModifiers()
+    {
+        DailyModifiers modifiers = ServiceLocator<DailyModifiers>.GetService();
+        modifiers.ModifiersSO = dayModifiers[(int)CurrentDay - 1];
+        modifiers.SetupModifiers();
     }
 
     void OnDestroy()
     {
-        // Resets singleton variables
+        // Resets static variables
         if (Instance == this)
         {
             Instance = null;
+            officeManager = null;
             OfficeInputs.Disable();
             AnxietyInputs.Disable();
+            PlayerInputInitialized = false;
+            CurrentDay = Days.Null;
+            OfficeIntro.ResetIntroStatus();
+#if UNITY_EDITOR
+            // If we are working in the unity editor, erase the saved story file so that save data is not carried over between play sessions
+            DialogueManager.EraseSavedStory();
+#endif
         }
     }
 
@@ -221,7 +545,7 @@ public class GameManager : MonoBehaviour
 #if UNITY_EDITOR
         if (isDebugging) Debug.Log("Start Game");
 #endif
-        LoadOffice();
+        LoadLevelType(LevelTypes.Tutorial);
     }
 
     /// <summary>
@@ -229,12 +553,18 @@ public class GameManager : MonoBehaviour
     /// </summary>
     public static void ResetGame()
     {
+        LoadLevelType(LevelTypes.MainMenu);
+    }
+
+    public static void ResetData()
+    {
         foreach (GameObject go in Instance.gameObject.scene.GetRootGameObjects().Reverse())
         {
             Destroy(go);
         }
-
-        SceneManager.LoadScene(0);
+        PercentNotifyReceiver<IncomingEmailData>.ResetData();
+        PercentNotifyReceiver<CoworkerSpawnData>.ResetData();
+        DialogueManager.EraseSavedStory();
     }
 
     /// <summary>

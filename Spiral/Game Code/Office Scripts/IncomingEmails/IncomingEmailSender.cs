@@ -39,22 +39,27 @@ public class IncomingEmailSender : PercentNotifyReceiver<IncomingEmailData>
     static void SendEmail(IncomingEmailData email)
     {
         DataSpawnedToday.Add(email);
-        GameObject emailObject = CreateIncomingEmailObject(email);
-        CreateIncomingEmailButton(emailObject, email);
+        GameObject emailObject = null;
+
+        if (!OfficeManager.IsInIntro)
+        {
+            emailObject = CreateIncomingEmailObject(email);
+            CreateIncomingEmailButton(emailObject, email);
+        }
 
         EmailSent?.Invoke(email, emailObject);
     }
 
     public static GameObject CreateIncomingEmailObject(IncomingEmailData email)
     {
-        GameObject emailObject = Instantiate(EmailPrefab, Referencer.OfficeReferences.EmailHolder.transform);
+        GameObject emailObject = Instantiate(EmailPrefab, GORegistry.GetObject(GORegistry.KnownKeys.EmailHolder).transform);
         emailObject.GetComponent<IncomingEmailProcessor>().FillEmail(email);
         return emailObject;
     }
 
     public static GameObject CreateIncomingEmailButton(GameObject emailObject, IncomingEmailData email)
     {
-        GameObject button = Instantiate(ButtonPrefab, Referencer.OfficeReferences.IncomingEmailButtonHolder.transform);
+        GameObject button = Instantiate(ButtonPrefab, GORegistry.GetObject(GORegistry.KnownKeys.IncomingEmailButtonHolder).transform);
         button.transform.SetAsFirstSibling();
         button.GetComponent<IncomingEmailButton>().email = emailObject;
         emailObject.GetComponent<IncomingEmailProcessor>().button = button;
@@ -67,5 +72,10 @@ public class IncomingEmailSender : PercentNotifyReceiver<IncomingEmailData>
         // Send email needs to remain static so AddEmail can be static and 
         //   thus called by outside scripts without a reference, so this just passes along the data
         SendEmail(data);
+    }
+
+    public void SpawnEmailAtPercent(float percentToSpawn)
+    {
+        CheckNotify(percentToSpawn);
     }
 }

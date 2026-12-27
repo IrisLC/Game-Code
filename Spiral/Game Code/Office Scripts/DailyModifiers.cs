@@ -64,6 +64,11 @@ public class DailyModifiers : MonoBehaviour
     [SerializeField] internal bool IsTutorial = false;
     void Awake()
     {
+        ServiceLocator<DailyModifiers>.ProvideService(this);
+    }
+
+    public void SetupModifiers()
+    {
         //Sets variables to non empty values in the scriptable object
         if (ModifiersSO != null)
         {
@@ -81,12 +86,6 @@ public class DailyModifiers : MonoBehaviour
             MazeFailStressPunishment = ModifiersSO.MazeFailStressPunishment != 0.0f ? ModifiersSO.MazeFailStressPunishment : MazeFailStressPunishment;
             IsTutorial = !ModifiersSO.IsTutorial ? ModifiersSO.IsTutorial : IsTutorial;
         }
-    }
-
-    public void setModifiers()
-    {
-        Awake();
-        Debug.Log("Updating Daily Modifier");
     }
 
     /// <summary>

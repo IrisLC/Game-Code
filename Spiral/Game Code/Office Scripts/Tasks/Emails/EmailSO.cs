@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -9,15 +8,11 @@ public class EmailSO : TaskSO
     /// The RequiredWord for each drop box
     /// </summary>
     public List<EmailLogic.WordTypes> BoxRequiredWords;
-    /// <summary>
-    /// The list of word bank entries, see WordBankDictionaryEntry struct declaration below for the reason for this interstitial list.
-    /// </summary>
-    public List<WordBankDictionaryEntry> wordBankEntriesList = new List<WordBankDictionaryEntry>();
 
     /// <summary>
     /// The dictionary of word bank entries that will be passed to the TaskFactory
     /// </summary>
-    public Dictionary<string, EmailTaskFactory.DraggableWordInfo> WordBankWords = new Dictionary<string, EmailTaskFactory.DraggableWordInfo>();
+    [SerializeField] public Dictionary<string, EmailTaskFactory.DraggableWordInfo> WordBankWords = new Dictionary<string, EmailTaskFactory.DraggableWordInfo>();
 
     /// <summary>
     /// Assigns values to all stored variables
@@ -38,44 +33,6 @@ public class EmailSO : TaskSO
         Name = name;
         Description = description;
         BoxRequiredWords = boxRequiredWords;
-
-        // Converts the WordBankWords dictionary into the wordBankEntriesList List
-        foreach (string s in wordBankWords.Keys)
-        {
-            WordBankDictionaryEntry entry = new WordBankDictionaryEntry
-            {
-                key = s,
-                value = wordBankWords[s]
-            };
-
-            wordBankEntriesList.Add(entry);
-        }
+        WordBankWords = wordBankWords;
     }
-
-    /// <summary>
-    /// Converts the wordBankEntriesList list back into a dictionary. Call right before creating the prefab in the EmailTaskFactory
-    /// </summary>
-    /// <returns>the EmailSO</returns>
-    public EmailSO Initialize()
-    {
-        foreach (WordBankDictionaryEntry entry in wordBankEntriesList)
-        {
-            WordBankWords.Add(entry.key, entry.value);
-        }
-
-        return this;
-    }
-}
-
-/// <summary>
-/// For the task creator and factory it is easier to store the word bank words as a dictionary, 
-///  but a dictionary cannot be serialized, so this struct exists as a stopgap between the creator and factory. 
-///  Serialization allows for modification of assets in the editor, but also is a requirement for data being 
-///  stored after runtime in a scriptable object.
-/// </summary>
-[Serializable]
-public struct WordBankDictionaryEntry
-{
-    public string key;
-    public EmailTaskFactory.DraggableWordInfo value;
 }

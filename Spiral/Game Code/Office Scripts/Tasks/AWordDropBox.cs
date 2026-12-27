@@ -48,6 +48,7 @@ public abstract class AWordDropBox : MonoBehaviour, IDropHandler
     /// <param name="eventData"></param>
     public void OnDrop(PointerEventData eventData)
     {
+        if (hasBlock) return;
         ADraggableWord word = eventData.pointerDrag.GetComponent<ADraggableWord>();
 
         if (word != null)

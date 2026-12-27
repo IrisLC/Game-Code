@@ -10,10 +10,6 @@ public class TaskListButton : MonoBehaviour, IPointerClickHandler
     /// The task this button corresponds to
     /// </summary>
     public TaskPrefab RelevantTask;
-    /// <summary>
-    /// The computer script
-    /// </summary>
-    protected ComputerScript Computer = Referencer.OfficeReferences.Computer;
 
     /// <summary>
     /// Opens the tab corresponding to the task's type and pulls up the task
@@ -21,6 +17,6 @@ public class TaskListButton : MonoBehaviour, IPointerClickHandler
     /// <param name="eventData"></param>
     public virtual void OnPointerClick(PointerEventData eventData)
     {
-        Computer.tasksWindow.ChangeItem(RelevantTask.TaskUIObject);
+        ServiceLocator<ComputerScript>.GetService().tasksWindow.ChangeItem(RelevantTask.TaskUIObject);
     }
 }

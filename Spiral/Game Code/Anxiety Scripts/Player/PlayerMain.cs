@@ -14,6 +14,8 @@ public class PlayerMain : MonoBehaviour
     /// Movement speed of player
     /// </summary>
     [SerializeField] float speed;
+    [SerializeField] float slowSpeed;
+    public bool isSlow;
     /// <summary>
     /// The script holding references to other objects on the player
     /// </summary>
@@ -31,7 +33,7 @@ public class PlayerMain : MonoBehaviour
     /// <summary>
     /// The player's starting oxygen
     /// </summary>
-    public const float StartingOxygen = 100;
+    public const float StartingOxygen = 60;
     /// <summary>
     /// The current oxygen level of the player
     /// </summary>
@@ -54,10 +56,6 @@ public class PlayerMain : MonoBehaviour
     /// </summary>
     bool OxygenPaused;
     /// <summary>
-    /// How much oxygen is lost when hit
-    /// </summary>
-    [SerializeField] float DamagePenalty = 10;
-    /// <summary>
     /// The color gradient for the oxygen bar as it depletes
     /// </summary>
     public Gradient gradient;
@@ -73,8 +71,13 @@ public class PlayerMain : MonoBehaviour
     /// </summary>
     Action PlayerDies = () => MazeManager.FinishLevel(false);
 
+    public bool isLured;
+    public Vector3 luringPosition;
+    [SerializeField] float lureSpeed = 0.2f;
+
     void Awake()
     {
+        ServiceLocator<PlayerMain>.ProvideService(this);
         pRef = GetComponent<PlayerReferences>();
         Controller = gameObject.GetOrAdd<CharacterController>();
 
@@ -106,11 +109,25 @@ public class PlayerMain : MonoBehaviour
         {
             Move(pRef.PlayerInputs.MoveDirection);
         }
+
+        // make player move towards enemy 
+        if (isLured)
+        {
+            float currentSpeed = isSlow ? slowSpeed : speed;
+            Vector3 vectorToEnemy = (luringPosition - transform.position).normalized;
+            vectorToEnemy *= lureSpeed;
+            Controller.Move(vectorToEnemy * currentSpeed * Time.deltaTime);
+        }
     }
 
     void Move(Vector2 MovementVector)
     {
-        Controller.Move(MovementVector.AsForwardV3(transform) * speed * Time.deltaTime);
+        float currentSpeed = isSlow ? slowSpeed : speed;
+
+        Vector3 Movement = MovementVector.AsForwardV3(transform);
+
+
+        Controller.Move(Movement * currentSpeed * Time.deltaTime);
     }
 
     /// <summary>
@@ -177,9 +194,9 @@ public class PlayerMain : MonoBehaviour
         return false;
     }
 
-    public void damagePlayer()
+    public void damagePlayer(float DamageAmount)
     {
-        OxygenTimer.Reset(CurrentOxygen -= DamagePenalty);
+        OxygenTimer.Reset(CurrentOxygen -= DamageAmount);
     }
 
     void OnDisable()

@@ -23,17 +23,23 @@ public class EStateWander : IState
     Vector3 Target;
 
     /// <summary>
-    /// How far this state will look for a new point
+    /// How far this state can look for a new point
     /// </summary>
-    float Range = 50;
+    const float MaxRange = 50;
+
+    const float satisfactoryDistance = 1.5f;
+    NavMeshQueryFilter filter;
 
     public void OnInitialize(IStateMachineUser parent)
     {
         Parent = parent as EnemyBrain;
+        filter = new() { agentTypeID = (Parent.Body as EnemyBody).Nav.agentTypeID, areaMask = NavMesh.AllAreas };
     }
 
     public void OnEnter()
     {
+        filter = new() { agentTypeID = (Parent.Body as EnemyBody).Nav.agentTypeID, areaMask = NavMesh.AllAreas };
+        Parent.taskCompletion = IStateMachineUser.TaskCompletion.Incomplete;
         TryGetRandomPoint();
         EnemyBrain.MoveBody(Parent, Target);
     }
@@ -43,12 +49,13 @@ public class EStateWander : IState
         if (hasPoint)
         {
             // If we reach our target, say we no longer have a point so next tick we will find a new one
-            if (Vector3.Distance(Parent.GetParentTransform().position, Target) < 1.5f)
+            if (Vector3.Distance(Parent.transform.position, Target) < satisfactoryDistance)
             {
+                Parent.taskCompletion = IStateMachineUser.TaskCompletion.Succeeded;
                 hasPoint = false;
 
 #if UNITY_EDITOR
-                if (EnemyBody.isDebugging) Debug.Log($"EStateWander: {Parent.GetParentTransform().gameObject} At Point");
+                if (EnemyBody.isDebugging) Debug.Log($"EStateWander: {Parent.transform.gameObject} At Point");
 #endif
             }
         }
@@ -72,19 +79,20 @@ public class EStateWander : IState
         //  so we loop through multiple times, so we can give it multiple tries
         for (int i = 0; i < 30; i++)
         {
+            float distance = UnityEngine.Random.Range(1, MaxRange);
             // Find a random point on the map within range, then try to find a nearby Navmesh surface on the point
-            Vector3 randomPoint = Parent.GetParentTransform().position + UnityEngine.Random.insideUnitSphere * Range;
+            Vector3 randomPoint = Parent.transform.position + UnityEngine.Random.insideUnitSphere * distance;
 
-            if (NavMesh.SamplePosition(randomPoint, out NavMeshHit hit, 1.0f, NavMesh.AllAreas))
+            if (NavMesh.SamplePosition(randomPoint, out NavMeshHit hit, 1.0f, filter))
             {
                 // If we've found a valid position start to move towards it
                 hasPoint = true;
-                Target = hit.position.With(y: Parent.GetParentTransform().position.y);
+                Target = hit.position.With(y: Parent.transform.position.y);
 
 #if UNITY_EDITOR
                 if (EnemyBody.isDebugging)
                 {
-                    Debug.Log($"EStateWander: {Parent.GetParentTransform().gameObject} Found Point {randomPoint}");
+                    Debug.Log($"EStateWander: {Parent.transform.gameObject} Found Point {randomPoint}");
                 }
 #endif
                 return true;

@@ -35,17 +35,10 @@ public abstract class PercentNotifyReceiver<T> : MonoBehaviour where T : Percent
             }
 
             AddDataToDictionary(data);
+            SubscribeToNotify(data.PercentThroughDayToSend);
         }
 
         toSpawnToday.Clear();
-    }
-    // Start is called once before the first execution of Update after the MonoBehaviour is created
-    protected virtual void Start()
-    {
-        foreach (float percent in ToSpawn.Keys)
-        {
-            SubscribeToNotify(percent);
-        }
     }
 
     /// <summary>
@@ -106,4 +99,10 @@ public abstract class PercentNotifyReceiver<T> : MonoBehaviour where T : Percent
     protected abstract void SpawnData(T data);
 
     protected static void ClearDataSpawnedToday() => DataSpawnedToday.Clear();
+
+    public static void ResetData()
+    {
+        ToSpawn.Clear();
+        DataSpawnedToday.Clear();
+    }
 }

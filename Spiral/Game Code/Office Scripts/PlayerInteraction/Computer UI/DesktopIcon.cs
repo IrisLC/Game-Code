@@ -10,12 +10,14 @@ public class DesktopIcon : MonoBehaviour, IPointerClickHandler
     public WindowIconGroup iconGroup;
     [SerializeField] float doubleClickWindowLength;
     bool doubleClickWindowActive;
-    Image background;
+    [SerializeField] Image background;
+    static DesktopIcon clickedIcon;
+
 
     void Awake()
     {
         iconGroup.desktopIcon = this;
-        background = GetComponent<Image>();
+        //background = GetComponent<Image>();
     }
 
     void OnEnable()
@@ -42,7 +44,8 @@ public class DesktopIcon : MonoBehaviour, IPointerClickHandler
             Debug.Log("Clicked on icon");
             doubleClickWindowActive = true;
             StartCoroutine(doubleClickWindow());
-            //background.enabled = true;
+            background.gameObject.SetActive(true);
+            clickedIcon = this;
         }
     }
 
@@ -54,6 +57,7 @@ public class DesktopIcon : MonoBehaviour, IPointerClickHandler
 
     public void TurnOffIconBackground(InputAction.CallbackContext context)
     {
-        //background.enabled = false;
+        background.gameObject.SetActive(false);
+
     }
 }

@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using System;
-using System.Collections;
 
 [RequireComponent(typeof(RectTransform))]
 public class ComputerWindow : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler, IPointerClickHandler
@@ -64,13 +63,10 @@ public class ComputerWindow : MonoBehaviour, IBeginDragHandler, IDragHandler, IE
 
         OriginalOffsetMin = rectTransform.offsetMin;
         OriginalOffsetMax = rectTransform.offsetMax;
-
-        StartCoroutine(DelayClose());
     }
 
-    IEnumerator DelayClose()
+    protected virtual void Start()
     {
-        yield return null;
         gameObject.SetActive(false);
     }
 
@@ -78,6 +74,10 @@ public class ComputerWindow : MonoBehaviour, IBeginDragHandler, IDragHandler, IE
     {
         state = ActiveState.Minimized;
         gameObject.SetActive(false);
+        if (isHoveringOnEdge)
+        {
+            ResizeCursorOff?.Invoke();
+        }
     }
 
     public virtual void CloseWindow()
@@ -87,6 +87,11 @@ public class ComputerWindow : MonoBehaviour, IBeginDragHandler, IDragHandler, IE
         iconGroup.toolbarIcon.gameObject.SetActive(false);
         rectTransform.offsetMin = OriginalOffsetMin;
         rectTransform.offsetMax = OriginalOffsetMax;
+
+        if (isHoveringOnEdge)
+        {
+            ResizeCursorOff?.Invoke();
+        }
     }
 
     public void Fullscreen()
@@ -146,7 +151,7 @@ public class ComputerWindow : MonoBehaviour, IBeginDragHandler, IDragHandler, IE
     {
         if (!isDragging)
         {
-            CheckForOnEdge();
+            //CheckForOnEdge();
         }
     }
 

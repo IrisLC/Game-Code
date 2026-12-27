@@ -1,4 +1,3 @@
-using NUnit.Framework.Constraints;
 using UnityEngine;
 
 public class OxygenBubble : Interactable
@@ -20,19 +19,19 @@ public class OxygenBubble : Interactable
 
     public override void Use()
     {
-        Referencer.AnxietyReferences.PlayerScript.AddOxygen(OxygenAmount);
+        ServiceLocator<PlayerMain>.GetService().AddOxygen(OxygenAmount);
         base.Use();
     }
 
     void OnTriggerEnter(Collider other)
     {
-        Referencer.AnxietyReferences.PlayerScript.PauseOxygen();
+        ServiceLocator<PlayerMain>.GetService().PauseOxygen();
     }
 
     protected override void OnTriggerExit(Collider other)
     {
         base.OnTriggerExit(other);
 
-        Referencer.AnxietyReferences.PlayerScript.UnPauseOxygen();
+        ServiceLocator<PlayerMain>.GetService().UnPauseOxygen();
     }
 }

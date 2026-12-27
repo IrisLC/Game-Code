@@ -22,7 +22,7 @@ public abstract class ATask : MonoBehaviour
     /// <summary>
     /// The possible kinds of tasks
     /// </summary>
-    public enum TaskType { Null = 0, Email = 1, Print = 2, IncidentReport = 3, Weather = 4, PTO = 5 }
+    public enum TaskType { Null = 0, Email = 1, Print = 2, IncidentReport = 3, Weather = 4, PTO = 5, Shipping = 6 }
 
     /// <summary>
     /// The type of task that this task is

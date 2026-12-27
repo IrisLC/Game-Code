@@ -85,7 +85,7 @@ public class Paper : ATask
     public override string GetResponse()
     {
         return CorrectionEmail.PrintCorrection1 + spotPlaced.ToString() + " reports, "
-            + CorrectionEmail.PrintCorrection2 + spotPlaced.ToString() + " reports\n";
+            + CorrectionEmail.PrintCorrection2 + sortingSpot.ToString() + " reports\n";
     }
 
 }

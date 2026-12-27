@@ -89,4 +89,19 @@ public class EmailLogic : ATask
 
         return responseBody;
     }
+
+    public int GetEmptyBoxes()
+    {
+        int count = 0;
+
+        foreach (EmailWordDropBox box in AllBoxes)
+        {
+            if (!box.hasBlock)
+            {
+                ++count;
+            }
+        }
+
+        return count;
+    }
 }

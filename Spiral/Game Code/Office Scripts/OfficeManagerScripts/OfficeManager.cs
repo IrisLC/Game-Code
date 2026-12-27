@@ -1,10 +1,9 @@
 using System;
 using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-//type alias to shorten the long declaration
-using OfficeRefs = Referencer.OfficeReferences;
 
 public class OfficeManager : MonoBehaviour
 {
@@ -13,7 +12,6 @@ public class OfficeManager : MonoBehaviour
     /// </summary>
     static OfficeManager Instance;
     static GameManager gameManager;
-
 
     public TaskManager TaskManager { get => taskManager; }
     [SerializeReference] public TaskManager taskManager;
@@ -24,8 +22,6 @@ public class OfficeManager : MonoBehaviour
     /// If the office level is the level being actively played
     /// </summary>
     public static bool IsOfficePlaying { get; private set; }
-
-    [SerializeField] float DialRotationSpeed = 1f;
 
     public static List<IncomingEmailData> ReceivedEmails = new();
 
@@ -77,8 +73,17 @@ public class OfficeManager : MonoBehaviour
     /// </summary>
     public static event Action OnDayEnd;
 
+    /// <summary>
+    /// Stops entering the spiral
+    /// </summary>
     public static bool BlockSpiralEnter;
     public static bool SpiralWasBlocked;
+
+    public static bool IsInIntro;
+    public GameObject buttonPrefab;
+    bool justCreated = true;
+
+    public DayModifierObject dayMod;
 
     void Awake()
     {
@@ -90,9 +95,8 @@ public class OfficeManager : MonoBehaviour
         }
         Instance = this;
         DontDestroyOnLoad(gameObject);
-
         // Assign this as the OfficeManager that all other scripts will reference
-        OfficeRefs.officeManager = this;
+        ServiceLocator<OfficeManager>.ProvideService(this);
 
         if (taskManager == null)
         {
@@ -100,7 +104,11 @@ public class OfficeManager : MonoBehaviour
         }
         if (stressManager == null)
         {
-            stressManager = new StressManager(this, DialRotationSpeed);
+            stressManager = new StressManager(this);
+        }
+        if (dayMod != null)
+        {
+            ServiceLocator<DailyModifiers>.GetService().ModifiersSO = dayMod;
         }
 
         ReceivedEmails = new();
@@ -115,23 +123,35 @@ public class OfficeManager : MonoBehaviour
         {
             TimeLeftInDay.OnTimerStop += EndDay;
         }
+
+        if (justCreated)
+        {
+            gameObject.SetActive(false);
+            justCreated = false;
+        }
     }
 
     void Start()
     {
-        gameManager = Referencer.gameManager;
+        gameManager = ServiceLocator<GameManager>.GetService();
+        gameManager.SetDailyModifiers();
 
         // Only once per game will we not have the timer instantiated,
         if (TimeLeftInDay == null)
         {
             // Timer must be created in start, otherwise risk OfficeRefs.dailyModifiers not being created yet
-            TimeLeftInDay = new CountdownTimer(OfficeRefs.dailyModifiers.GetLengthOfDay());
+            TimeLeftInDay = new CountdownTimer(ServiceLocator<DailyModifiers>.GetService().GetLengthOfDay());
             TimeLeftInDay.OnTimerStop += EndDay;
         }
 
-        if (!IsOfficePlaying)
+        if (!IsOfficePlaying && !IsInIntro)
         {
             StartDay();
+        }
+        else if (IsInIntro)
+        {
+            TimeLeftInDay.Time = TimeLeftInDay.InitialTime;
+            helperTime();
         }
     }
 
@@ -145,7 +165,7 @@ public class OfficeManager : MonoBehaviour
         helperTime();
 
         // If we have completed every available task then end the day as the player has nothing to do
-        if (taskManager.CheckTasks(TimeLeftInDay, OfficeRefs.dailyModifiers.GetTimeBetweenTasks()))
+        if (taskManager.CheckTasks(TimeLeftInDay, ServiceLocator<DailyModifiers>.GetService().GetTimeBetweenTasks()))
         {
             EndDay();
         }
@@ -179,6 +199,9 @@ public class OfficeManager : MonoBehaviour
         ReceivedEmails.Clear();
         TimeLeftInDay = null;
         percentNotifiesList.Clear();
+
+        taskManager.Dispose();
+        stressManager.Dispose();
     }
 
     /* Enter and leave office scene methods */
@@ -188,29 +211,43 @@ public class OfficeManager : MonoBehaviour
     /// </summary>
     public void StartDay()
     {
+        gameManager.SetDailyModifiers();
+        IsInIntro = false;
         IsOfficePlaying = true;
+        DailyModifiers modifiers = ServiceLocator<DailyModifiers>.GetService();
+        ServiceLocator<messageNotification>.GetService().QueueSpeakers();
+
+        Cursor.lockState = CursorLockMode.Confined;
+        Cursor.visible = true;
 
         if (TimeLeftInDay != null)
         {
-            TimeLeftInDay.Reset(OfficeRefs.dailyModifiers.GetLengthOfDay());
+            TimeLeftInDay.Reset(modifiers.GetLengthOfDay());
         }
         else
         {
-            TimeLeftInDay = new CountdownTimer(OfficeRefs.dailyModifiers.GetLengthOfDay());
+            TimeLeftInDay = new CountdownTimer(modifiers.GetLengthOfDay());
             TimeLeftInDay.OnTimerStop += EndDay;
         }
 
         OnDayStart?.Invoke();
 
-
-
         // Set up the tutorial if we are in the first level
-        if (OfficeRefs.dailyModifiers.GetIsTutorial())
+        if (modifiers.GetIsTutorial())
         {
-            TutorialPrep(OfficeRefs.messageNotification,
-                OfficeRefs.OpeningMessage,
-                OfficeRefs.officeCamera);
+            TutorialPrep(ServiceLocator<messageNotification>.GetService(),
+                ServiceLocator<OfficeCamera>.GetService());
         }
+
+        ServiceLocator<PhoneOnOff>.GetService().gameObject.GetComponent<ClockCalc>().enabled = true;
+        ServiceLocator<PhoneOnOff>.GetService().gameObject.GetComponent<HomeClockCalc>().enabled = false;
+        GORegistry.GetObject(GORegistry.KnownKeys.SmallTime).GetComponent<ClockCalc>().enabled = true;
+        GORegistry.GetObject(GORegistry.KnownKeys.SmallTime).GetComponent<HomeClockCalc>().enabled = false;
+        GORegistry.GetObject(GORegistry.KnownKeys.LargeTime).GetComponent<ClockCalc>().enabled = true;
+        GORegistry.GetObject(GORegistry.KnownKeys.LargeTime).GetComponent<HomeClockCalc>().enabled = false;
+        GORegistry.GetObject(GORegistry.KnownKeys.MainTime).GetComponent<ClockCalc>().enabled = true;
+        GORegistry.GetObject(GORegistry.KnownKeys.MainTime).GetComponent<HomeClockCalc>().enabled = false;
+        GORegistry.GetObject(GORegistry.KnownKeys.PrintTab).SetActive(true);
 
         // Begin the timer
         TimeLeftInDay.Start();
@@ -226,11 +263,11 @@ public class OfficeManager : MonoBehaviour
         OnDayPaused?.Invoke();
 
         // Close the computer and pause the time
-        OfficeRefs.Computer.ExitComputer();
+        ServiceLocator<ComputerScript>.GetService().ExitComputer();
         TimeLeftInDay.Pause();
 
         // Start the blur animation
-        OfficeRefs.Blur.SetTrigger("Blur");
+        GORegistry.GetObject(GORegistry.KnownKeys.CameraBlur).GetComponent<Animator>().SetTrigger("Blur");
 
     }
 
@@ -240,12 +277,13 @@ public class OfficeManager : MonoBehaviour
     public void ResumeDay()
     {
         IsOfficePlaying = true;
+        GORegistry.GetObject(GORegistry.KnownKeys.DayText).GetComponent<TextMeshProUGUI>().SetText(GameManager.CurrentDay.ToString());
         // Fire the events
         OnDayResume?.Invoke();
         OnDayResumeWithCompleted?.Invoke(gameManager.SucceededMaze);
 
         // Skip forward in the day depending on performance in Maze
-        TimeLeftInDay.Time -= OfficeRefs.dailyModifiers.GetTimeLost(gameManager.SucceededMaze);
+        TimeLeftInDay.Time -= ServiceLocator<DailyModifiers>.GetService().GetTimeLost(gameManager.SucceededMaze);
         TimeLeftInDay.Resume();
 
     }
@@ -256,11 +294,12 @@ public class OfficeManager : MonoBehaviour
     void EndDay()
     {
         IsOfficePlaying = false;
+        ServiceLocator<DialogueManager>.GetService().ExitDialogueMode();
+        ServiceLocator<PhoneOnOff>.GetService().TurnPhoneOff();
         OnDayEnd?.Invoke();
 
         // Goes to the current Home Scene
-        SceneManager.LoadScene(GameManager.CurrentHomeIndex);
-
+        GameManager.LoadLevelType(GameManager.LevelTypes.Home);
     }
 
     /* Helper Methods */
@@ -268,10 +307,9 @@ public class OfficeManager : MonoBehaviour
     ///<summary>
     /// Sets up popups to teach the player the game
     /// </summary>
-    void TutorialPrep(messageNotification messageNotification, GameObject OpeningMessage, OfficeCamera officeCamera)
+    void TutorialPrep(messageNotification messageNotification, OfficeCamera officeCamera)
     {
         messageNotification.isFirstTime = true;
-        OpeningMessage.SetActive(true);
         officeCamera.IsFirstTime = true;
     }
 
@@ -290,11 +328,12 @@ public class OfficeManager : MonoBehaviour
         if (BlockSpiralEnter)
         {
             SpiralWasBlocked = true;
+            return;
         }
 
         PauseDay();
 
-        gameManager.StartCoroutine(nameof(GameManager.EnterSpiral));
+        GameManager.LoadLevelType(GameManager.LevelTypes.Spiral);
     }
 
     /// <summary>
@@ -303,7 +342,7 @@ public class OfficeManager : MonoBehaviour
     void OnTaskComplete(ATask Task, bool Correct, int Weight)
     {
         taskManager.CompletedTask(Task, Correct, Weight);
-        StressManager.UpdateStress(OfficeRefs.dailyModifiers.GetStressModifierOnTaskCompletion(Correct) * Weight);
+        StressManager.UpdateStress(ServiceLocator<DailyModifiers>.GetService().GetStressModifierOnTaskCompletion(Correct) * Weight);
     }
 
     /// <summary>
@@ -345,8 +384,12 @@ public class OfficeManager : MonoBehaviour
         float percent = percentNotifiesList.Min;
         if (Instance.percentageDone >= percent)
         {
-            percentNotifiesList.Remove(percent);
-            PercentNotify.Invoke(percent);
+            if (PercentNotify != null)
+            {
+                percentNotifiesList.Remove(percent);
+                PercentNotify.Invoke(percent);
+            }
+
         }
     }
 

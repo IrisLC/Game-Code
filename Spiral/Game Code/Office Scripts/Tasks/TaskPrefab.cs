@@ -56,7 +56,7 @@ public class TaskPrefab
     /// </summary>
     public void InstantiateTaskUIObject()
     {
-        TaskUIObject = MonoBehaviour.Instantiate(UIPrefabReference);
+        TaskUIObject = MonoBehaviour.Instantiate(UIPrefabReference, GORegistry.GetObject(GORegistry.KnownKeys.ComputerUI).transform);
         TaskUIObject.SetActive(false);
         Task = TaskUIObject.GetComponent<ATask>();
     }

@@ -15,8 +15,7 @@ public class DebugCommands : EditorWindow
     SerializedObject SerializedOfficeManager;
     SerializedProperty SerializedTaskManager;
     SerializedProperty OfficeManagerTimeForNextTask;
-    SerializedProperty SerializedAnxietyManager;
-    SerializedProperty OfficeManagerAnxietyLevel;
+    SerializedProperty SerializedStressManager;
 
     messageNotification messageNotification;
     MethodInfo StartMom;
@@ -28,6 +27,8 @@ public class DebugCommands : EditorWindow
     bool EnableDebug;
 
     bool IsDisplaying;
+
+    Vector2 ScrollView;
 
     void OnEnable()
     {
@@ -42,15 +43,19 @@ public class DebugCommands : EditorWindow
     void Activate(Scene scene, LoadSceneMode mode)
     {
         // Serialize necessary objects for the office scenes
-        if (scene.buildIndex == GameManager.CurrentOfficeIndex)
+        if (GameManager.CurrentLevelType == GameManager.LevelTypes.Office)
         {
-            SerializedOfficeManager = new SerializedObject(Referencer.OfficeReferences.officeManager);
-            SerializedTaskManager = SerializedOfficeManager?.FindProperty("taskManager");
-            OfficeManagerTimeForNextTask = SerializedTaskManager?.FindPropertyRelative("TimeForNextTask");
-            SerializedAnxietyManager = SerializedOfficeManager?.FindProperty("anxietyManager");
-            OfficeManagerAnxietyLevel = SerializedAnxietyManager?.FindPropertyRelative("AnxietyLevel");
+            OfficeManager officeManager = ServiceLocator<OfficeManager>.GetService();
+            if (officeManager != null)
+            {
+                SerializedOfficeManager = new SerializedObject(officeManager);
+                SerializedTaskManager = SerializedOfficeManager?.FindProperty("taskManager");
+                OfficeManagerTimeForNextTask = SerializedTaskManager?.FindPropertyRelative("TimeForNextTask");
+                SerializedStressManager = SerializedOfficeManager?.FindProperty("stressManager");
+            }
 
-            messageNotification = Referencer.OfficeReferences.messageNotification;
+
+            messageNotification = ServiceLocator<messageNotification>.GetService();
             StartMom = typeof(messageNotification).GetMethod("StartMom", BindingFlags.Instance | BindingFlags.NonPublic);
             StartFriend = typeof(messageNotification).GetMethod("StartFriend", BindingFlags.Instance | BindingFlags.NonPublic);
         }
@@ -71,13 +76,13 @@ public class DebugCommands : EditorWindow
         GUILayout.Space(10);
         if (GUILayout.Button("Toggle Debug Commands")) EnableDebug = !EnableDebug;
         GUILayout.Space(10);
-
+        ScrollView = GUILayout.BeginScrollView(ScrollView, false, true);
         if (EnableDebug)
         {
             IsDisplaying = false;
 
             //If we are in the office and the officeManager is not null
-            if (SceneManager.GetActiveScene().buildIndex == GameManager.CurrentOfficeIndex
+            if (GameManager.CurrentLevelType == GameManager.LevelTypes.Office
                  && SerializedOfficeManager != null)
             {
                 GUILayout.Label("Office Commands", EditorStyles.label);
@@ -85,9 +90,9 @@ public class DebugCommands : EditorWindow
                 IsDisplaying = true;
             }
             //If in the maze show these options
-            else if (SceneManager.GetActiveScene().buildIndex == GameManager.CurrentMazeIndex && Application.isPlaying)
+            else if (GameManager.CurrentLevelType == GameManager.LevelTypes.Spiral && Application.isPlaying)
             {
-                GUILayout.Label("Anxiety Commands", EditorStyles.label);
+                GUILayout.Label("Spiral Commands", EditorStyles.label);
                 AnxietyMazeButtons();
                 IsDisplaying = true;
             }
@@ -120,6 +125,8 @@ public class DebugCommands : EditorWindow
             GUILayout.Label("Debug Commands Off.", CenteredTitle);
         }
 
+        GUILayout.EndScrollView();
+
         GUILayout.EndArea();
     }
 
@@ -133,16 +140,16 @@ public class DebugCommands : EditorWindow
             SerializedOfficeManager.ApplyModifiedProperties();
         }
         //Complete Tasks
-        if (Referencer.OfficeReferences.officeManager.TaskManager.OldestTask != null)
+        if (ServiceLocator<OfficeManager>.GetService().TaskManager.OldestTask != null)
         {
             if (GUILayout.Button("Succeed Task"))
             {
-                Referencer.OfficeReferences.officeManager.TaskManager.OldestTask.Task.DevCommandSubmitSuccess();
+                ServiceLocator<OfficeManager>.GetService().TaskManager.OldestTask.Task.DevCommandSubmitSuccess();
             }
 
             if (GUILayout.Button("Fail Task"))
             {
-                Referencer.OfficeReferences.officeManager.TaskManager.OldestTask.Task.Submit();
+                ServiceLocator<OfficeManager>.GetService().TaskManager.OldestTask.Task.Submit();
             }
             GUILayout.Label("If task was completed successfully will come to true", EditorStyles.miniLabel);
         }
@@ -154,7 +161,7 @@ public class DebugCommands : EditorWindow
         {
             if (GUILayout.Button("Call Next Dialogue"))
             {
-                if (!CharacterDialogueClass.HasMomDialogueStarted())
+                if (!ACharacterDialogueClass.HasMomDialogueStarted())
                 {
                     StartMom?.Invoke(messageNotification, null);
                 }
@@ -167,9 +174,17 @@ public class DebugCommands : EditorWindow
         // Change Scenes
         if (GUILayout.Button("Enter Anxiety Scene"))
         {
-            OfficeManagerAnxietyLevel.floatValue = 100f;
+            StressManager.StressLevel = 100f;
             SerializedOfficeManager.ApplyModifiedProperties();
         }
+
+        GUILayout.Space(20);
+        // Stress Display
+        GUILayout.Label($"Current Stress: {StressManager.StressLevel}");
+        GUILayout.Label($"Current Stress Stage: {StressManager.CurrentStressStage}");
+        GUILayout.Label($"Current Per Task Multiplier: {StressManager.PerTaskMultiplier}");
+        GUILayout.Label($"Current Overdue Multiplier: {StressManager.OverdueMultiplier}");
+        GUILayout.Label($"Current Multiplier: {StressManager.OverdueMultiplier * StressManager.PerTaskMultiplier}");
 
         GUILayout.Space(20);
         // Timer Settings
@@ -178,6 +193,10 @@ public class DebugCommands : EditorWindow
         TimerRate = GUILayout.HorizontalSlider(TimerRate, 0, 5);
         if (GUILayout.Button("Reset")) TimerRate = 1;
         GUILayout.EndHorizontal();
+        if (OfficeManager.TimeLeftInDay == null)
+        {
+            return;
+        }
         OfficeManager.TimeLeftInDay.Speed = TimerRate;
         // Timer Data
         GUILayout.Label($"Percent through the day: {SerializedOfficeManager.FindProperty("percentageDone").floatValue:F2}", EditorStyles.label);
@@ -219,7 +238,7 @@ public class DebugCommands : EditorWindow
         GUILayout.Space(10);
 
         if (GUILayout.Button("Reset")) TimerRate = 1;
-        Referencer.AnxietyReferences.PlayerScript.TimerSpeed = TimerRate;
+        ServiceLocator<PlayerMain>.GetService().TimerSpeed = TimerRate;
 
         GUILayout.Space(10);
         // Debug vision cone toggle
@@ -247,6 +266,8 @@ public class DebugCommands : EditorWindow
         GUILayout.Space(10);
 
         EnemyBody.isDebugging = EditorGUILayout.Toggle("Debug Enemies", EnemyBody.isDebugging);
+
+        OfficeCamera.isDebugging = EditorGUILayout.Toggle("Debug Mouse UI", OfficeCamera.isDebugging);
     }
 
     void OnInspectorUpdate()

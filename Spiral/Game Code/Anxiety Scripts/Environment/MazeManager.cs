@@ -1,5 +1,4 @@
 using UnityEngine;
-using UnityEngine.SceneManagement;
 
 public class MazeManager : MonoBehaviour
 {
@@ -9,10 +8,9 @@ public class MazeManager : MonoBehaviour
     /// <param name="Succeeded">if the player made it to the goal</param>
     public static void FinishLevel(bool Succeeded)
     {
-        if (GameManager.CurrentLevelIndex != GameManager.CurrentMazeIndex) return;
 
 
-        Referencer.gameManager.SucceededMaze = Succeeded;
-        GameManager.LoadOffice();
+        ServiceLocator<GameManager>.GetService().SucceededMaze = Succeeded;
+        GameManager.LoadLevelType(GameManager.LevelTypes.Office);
     }
 }

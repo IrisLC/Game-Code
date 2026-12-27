@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.Assertions;
+using UnityEngine.UI;
 
 public class Printer : MonoBehaviour
 {
@@ -19,8 +20,16 @@ public class Printer : MonoBehaviour
     public static float PrintOffsetDelta { get; private set; } = 0.05f;
     static RenderTexture renderTexture;
 
+    [SerializeField] private AudioSource audioSource;
+
+    [SerializeField] public AudioClip clip;
+
+
+
     void Awake()
     {
+        ServiceLocator<Printer>.ProvideService(this);
+
         instance = this;
         renderTexture = Resources.Load<RenderTexture>("RenderTextures/PaperPrint");
         Assert.IsNotNull(renderTexture);
@@ -34,6 +43,8 @@ public class Printer : MonoBehaviour
     public void Print()
     {
         if (SubmittedIRQueue.IsEmpty) return;
+
+        audioSource.PlayOneShot(clip);
 
         bool WasCorrect = SubmittedIRQueue.CurrentCompletion;
 

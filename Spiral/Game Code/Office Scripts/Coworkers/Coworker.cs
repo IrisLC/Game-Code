@@ -4,7 +4,6 @@ using UnityEngine;
 /// <summary>
 /// Monobehavior for coworker actions, holds actions for informing other scripts that the coworker has spawned or despawned.
 /// </summary>
-/// TODO: Add coworker dialogue as well as a cause for despawning
 public class Coworker : MonoBehaviour
 {
     /// <summary>
@@ -20,14 +19,14 @@ public class Coworker : MonoBehaviour
     void Start()
     {
         // turn off the computer
-        if (Referencer.OfficeReferences.Computer.IsComputerOn)
+        if (ServiceLocator<ComputerScript>.GetService().IsComputerOn)
         {
-            Referencer.OfficeReferences.Computer.ExitComputer();
+            ServiceLocator<OfficeCamera>.GetService().UnZoomComputer();
         }
 
-        manager = Referencer.OfficeReferences.coworkerManager;
+        manager = ServiceLocator<CoworkerManager>.GetService();
 
-        CoworkerSpawn.Invoke(gameObject);
+        CoworkerSpawn?.Invoke(gameObject);
 
         SitStand.DisableStanding = true;
         OfficeManager.BlockSpiralEnter = true;

@@ -91,7 +91,7 @@ public class TaskBlockProcessor : MonoBehaviour
 
     public void CrossOffTask(string name)
     {
-        if (names.Contains(name))
+        if (names.Remove(name))
         {
             ++completedTasks;
 
@@ -120,7 +120,24 @@ public class TaskBlockProcessor : MonoBehaviour
         }
     }
 
+    public int GetRemainingTaskCount(ATask.TaskType type)
+    {
+        if (taskBlock == null)
+            return 0;
 
+        int count = 0;
+
+        foreach (TaskPrefab task in taskBlock.Tasks)
+        {
+            if (task.Task.Type == type &&
+                names.Contains(task.Task.TaskName))
+            {
+                ++count;
+            }
+        }
+
+        return count;
+    }
     static void CheckOverdue(TaskBlockProcessor processor)
     {
         // if it's already overdue then we dont need to check again

@@ -93,7 +93,15 @@ public class ClockCalc : MonoBehaviour
         // We shouldn't be able to get here with the timer being null
         Assert.IsNotNull(TimeLeftInDay);
 
-        if (!TimeLeftInDay.isRunning) return;
+        if (!TimeLeftInDay.isRunning && OfficeManager.IsInIntro)
+        {
+            clockText.SetText(DisplayTimeAtGivenTime(9, 0, ShouldHaveSuffix));
+            return;
+        }
+        else if (!TimeLeftInDay.isRunning)
+        {
+            return;
+        }
 
         UpdateClockUI();
     }
@@ -111,15 +119,7 @@ public class ClockCalc : MonoBehaviour
 
     void UpdateClockUI(int time)
     {
-        if (TimeLeftInDay != null)
-        {
-            clockText.text = DisplayTimeAtGivenTime(time, ShouldHaveSuffix);
-        }
-        else
-        {
-            clockText.text = DisplayTimeAtGivenTime(time, ShouldHaveSuffix);
-        }
-
+        clockText.text = DisplayTimeAtGivenTime(time, ShouldHaveSuffix);
     }
 
     public static string DisplayCurrentTime(bool ShouldHaveSuffix = false)
@@ -154,7 +154,7 @@ public class ClockCalc : MonoBehaviour
         int hour = currentMinutes / 60;
         int minute = currentMinutes % 60;
 
-        string TimeSuffix = hour > 12 ? "PM" : "AM";
+        string TimeSuffix = hour >= 12 ? "PM" : "AM";
 
         int displayHour = hour > 12 ? hour - 12 : hour;
         if (displayHour == 0) displayHour = 12;

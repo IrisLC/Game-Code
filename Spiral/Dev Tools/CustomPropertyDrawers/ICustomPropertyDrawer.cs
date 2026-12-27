@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Assemblies;
 
 public abstract class ICustomPropertyDrawer : PropertyDrawer
 {
@@ -68,7 +69,7 @@ public abstract class ICustomPropertyDrawer : PropertyDrawer
     {
         Type BaseType = type;
 
-        TypeMap = AppDomain.CurrentDomain.GetAssemblies()
+        TypeMap = CurrentAssemblies.GetLoadedAssemblies()
             .SelectMany(asm =>
             {
                 try { return asm.GetTypes(); }

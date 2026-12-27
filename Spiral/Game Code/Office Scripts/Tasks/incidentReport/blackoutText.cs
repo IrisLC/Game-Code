@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using TMPro;
 using UnityEngine;
-using System.Text.RegularExpressions;
 using UnityEngine.InputSystem;
-using System.Linq;
 
 public class blackoutText : ATask
 {
@@ -497,7 +497,7 @@ public class blackoutText : ATask
 
             // this enables that if we are dealing with a series of words right next to one another, 
             //   they are output as a single line.
-            if (i != indexes.Count - 1 && index + 1 != indexes[i + 1])
+            if (i == indexes.Count - 1 || index + 1 != indexes[i + 1])
             {
                 Output += entry + '\n';
                 entry = "";

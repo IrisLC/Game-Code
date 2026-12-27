@@ -13,7 +13,7 @@ public class CoworkerManager : PercentNotifyReceiver<CoworkerSpawnData>
     [SerializeField] public Transform messageContainer;
     [SerializeField] public GameObject[] choices;
 
-
+    [SerializeField] protected Dictionary<GameManager.Days, List<CoworkerSpawnData>> toSpawnTodayDict = new();
 
     /// <summary>
     /// The point in the world to spawn coworkers
@@ -35,6 +35,13 @@ public class CoworkerManager : PercentNotifyReceiver<CoworkerSpawnData>
     public bool isCoworkerActive { get => activeCoworker != null; }
 
     bool waitForPlayerToSit;
+
+    protected override void Awake()
+    {
+        toSpawnToday = toSpawnTodayDict[GameManager.CurrentDay];
+        base.Awake();
+        ServiceLocator<CoworkerManager>.ProvideService(this);
+    }
 
     void Update()
     {

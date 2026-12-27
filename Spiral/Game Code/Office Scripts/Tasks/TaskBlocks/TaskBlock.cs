@@ -1,12 +1,14 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Assertions;
+using System.Linq;
 
 [CreateAssetMenu(fileName = "TaskBlock", menuName = "Scriptable Objects/TaskBlock")]
 public class TaskBlock : ScriptableObject
 {
     public List<GameObject> TaskList;
-    public HashSet<TaskPrefab> Tasks = new();
+    [NonSerialized] public HashSet<TaskPrefab> Tasks = new();
 
     [Header("Due Dates")]
     public GameManager.Days DayDue;
@@ -18,6 +20,7 @@ public class TaskBlock : ScriptableObject
 
     public void Init()
     {
+        Tasks.Clear();
         foreach (GameObject go in TaskList)
         {
             ATask task = go.GetComponentInChildren<ATask>();
@@ -26,4 +29,16 @@ public class TaskBlock : ScriptableObject
             Tasks.Add(taskPrefab);
         }
     }
+    public int GetTaskCount(ATask.TaskType type)
+    {
+        return TaskList.Count(go =>
+        {
+            if (go == null)
+                return false;
+
+            ATask task = go.GetComponentInChildren<ATask>();
+            return task != null && task.Type == type;
+        });
+    }
+
 }

@@ -27,11 +27,13 @@ public class TasksWindow : ComputerWindow
     public GameObject PTOBody;
 
     public GameObject ShippingBody;
+
+    public GameObject EPABody;
     /// <summary>
     /// An enum for the different possible tabs on the computer
     /// </summary>
     [Serializable]
-    public enum ComputerPage { Tasks = 0, Emails = 1, Printing = 2, Incidents = 3, Weather = 4, PTO = 5, Shipping = 6 }
+    public enum ComputerPage { Tasks = 0, Emails = 1, Printing = 2, Incidents = 3, Weather = 4, PTO = 5, Shipping = 6, EPA = 7 }
 
     GameObject ActiveEmail;
     bool isActiveEmailTask;
@@ -41,6 +43,8 @@ public class TasksWindow : ComputerWindow
 
     GameObject ActiveShipping;
 
+    GameObject ActiveEPA;
+
     /// <summary>
     /// Set for Email Data that may be received between Awake and Start methods,
     ///  avoids duplicate data in the event of an email being sent before Start is called
@@ -48,6 +52,8 @@ public class TasksWindow : ComputerWindow
     HashSet<IncomingEmailData> EmailDataOnComputer = new();
 
     List<GameObject> ReceivedEmails = new();
+
+    public static event Action WindowDeleted;
     // Start is called once before the first execution of Update after the MonoBehaviour is created
 
     void Awake()
@@ -60,6 +66,7 @@ public class TasksWindow : ComputerWindow
         TabBodies.Add(WeatherBody);
         TabBodies.Add(PTOBody);
         TabBodies.Add(ShippingBody);
+        TabBodies.Add(EPABody);
         EmailDataOnComputer.Clear();
 
         ParentAwake();
@@ -88,6 +95,7 @@ public class TasksWindow : ComputerWindow
     void OnDestroy()
     {
         IncomingEmailSender.EmailSent -= OnReceiveEmail;
+        WindowDeleted?.Invoke();
     }
 
     void OnReceiveEmail(IncomingEmailData data, GameObject email)
@@ -146,6 +154,10 @@ public class TasksWindow : ComputerWindow
                 ShippingBody.SetActive(true);
                 UpdateTask(ActiveShipping, ATask.TaskType.PTO);
                 break;
+            case ComputerPage.EPA:
+                EPABody.SetActive(true);
+                UpdateTask(ActiveEPA, ATask.TaskType.EPA);
+                break;
             default:
                 Debug.LogWarning("Tab type is not implemented");
                 break;
@@ -173,6 +185,8 @@ public class TasksWindow : ComputerWindow
     public void OpenPTO() => OpenTab(ComputerPage.PTO);
 
     public void OpenShipping() => OpenTab(ComputerPage.Shipping);
+
+    public void OpenEPA() => OpenTab(ComputerPage.EPA);
 
     /// <summary>
     /// Goes from one active task to the adjacent active task of the same type, either next or previous.
@@ -254,6 +268,9 @@ public class TasksWindow : ComputerWindow
             case ATask.TaskType.Shipping:
                 ActiveShipping = active;
                 break;
+            case ATask.TaskType.EPA:
+                ActiveEPA = active;
+                break;
 
         }
     }
@@ -312,6 +329,12 @@ public class TasksWindow : ComputerWindow
                 break;
             case ATask.TaskType.PTO:
                 ActivePTO = Prefab != null ? Prefab : TypeList[0];
+                break;
+            case ATask.TaskType.Shipping:
+                ActiveShipping = Prefab != null ? Prefab : TypeList[0];
+                break;
+            case ATask.TaskType.EPA:
+                ActiveEPA = Prefab != null ? Prefab : TypeList[0];
                 break;
         }
     }

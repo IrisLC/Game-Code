@@ -9,7 +9,7 @@ public class IncomingEmailButton : TaskListButton
     public override void OnPointerClick(PointerEventData eventData)
     {
 
-        ServiceLocator<ComputerScript>.GetService().tasksWindow.ChangeItem(email, true);
+        ServiceLocator<TasksWindow>.GetService().ChangeItem(email, true);
         EmailOpened?.Invoke();
     }
 }

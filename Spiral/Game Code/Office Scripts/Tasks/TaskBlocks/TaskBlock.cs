@@ -5,8 +5,9 @@ using UnityEngine.Assertions;
 using System.Linq;
 
 [CreateAssetMenu(fileName = "TaskBlock", menuName = "Scriptable Objects/TaskBlock")]
-public class TaskBlock : ScriptableObject
+public class TaskBlock : PercentNotifyData
 {
+    [SerializeField] Hash128 id;
     public List<GameObject> TaskList;
     [NonSerialized] public HashSet<TaskPrefab> Tasks = new();
 
@@ -16,7 +17,24 @@ public class TaskBlock : ScriptableObject
     public int HourDue;
     [Range(0, 59)]
     public int MinuteDue;
+    [NonSerialized] public bool needsInit = true;
 
+#if UNITY_EDITOR
+    void OnValidate()
+    {
+        Hash128 hash = new();
+        foreach (GameObject task in TaskList)
+        {
+            hash.Append(task.ToString());
+        }
+
+        hash.Append(DayDue.ToString());
+        hash.Append(HourDue);
+        hash.Append(MinuteDue);
+
+        id = hash;
+    }
+#endif
 
     public void Init()
     {
@@ -28,6 +46,7 @@ public class TaskBlock : ScriptableObject
             TaskPrefab taskPrefab = new TaskPrefab(go, task);
             Tasks.Add(taskPrefab);
         }
+        needsInit = false;
     }
     public int GetTaskCount(ATask.TaskType type)
     {
@@ -41,4 +60,5 @@ public class TaskBlock : ScriptableObject
         });
     }
 
+    public Hash128 GetID() => id;
 }

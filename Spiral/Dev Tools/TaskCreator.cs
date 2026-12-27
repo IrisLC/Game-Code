@@ -143,11 +143,10 @@ public class TaskCreator : EditorWindow
         }
     }
 
-    // Task Creations
-    #region 
+    #region Task Creations
 
-    // Emails
-    #region
+
+    #region Emails
     EmailLogic.WordTypes[] BoxInputs;
     string[] ContextStrings;
     const string defaultTextString = "Enter Text For Wordbank Entry";
@@ -432,8 +431,8 @@ public class TaskCreator : EditorWindow
     }
     #endregion
 
-    // Incident Reports
-    #region 
+
+    #region Incident Reports
     string[] censoredWords;
 
     internal void IRTaskGUI()
@@ -533,8 +532,8 @@ public class TaskCreator : EditorWindow
 
     #endregion
 
-    // ScriptableObject Asset Creation 
-    #region 
+
+    #region ScriptableObject Asset Creation 
     /// <summary>
     /// Creates an EmailSO ScriptableObject and saves it to the Assets/Prefabs/UI/Tasks/ScriptableObjects folder
     /// </summary>
@@ -563,8 +562,8 @@ public class TaskCreator : EditorWindow
     }
     #endregion
 
-    // Prefab Creation
-    #region
+
+    #region Prefab Creation
 
     void PrefabCreation()
     {
@@ -635,7 +634,7 @@ public class TaskCreator : EditorWindow
 
     void InstantiateEmail(EmailSO email)
     {
-        if (emailFactory == null) emailFactory = new EmailTaskFactory();
+        emailFactory = new EmailTaskFactory();
         GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/UI/Tasks/Templates/Email/EmailTemplate.prefab");
         prefab = PrefabUtility.InstantiatePrefab(prefab) as GameObject;
         emailFactory.Create(email, prefab);
@@ -644,7 +643,7 @@ public class TaskCreator : EditorWindow
 
     void InstantiateIR(IncidentReportSO ir)
     {
-        if (IRFactory == null) IRFactory = new IncidentReportTaskFactory();
+        IRFactory = new IncidentReportTaskFactory();
         GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/UI/Tasks/Templates/IncidentReportTemplate.prefab");
         prefab = PrefabUtility.InstantiatePrefab(prefab) as GameObject;
         IRFactory.Create(ir, prefab);
@@ -652,8 +651,8 @@ public class TaskCreator : EditorWindow
     }
     #endregion
 
-    // Helper Methods
-    #region 
+
+    #region Helper Methods
     /// <summary>
     /// Helper method to fill with any custom style modifications, called at the start of OnGUI
     /// </summary>

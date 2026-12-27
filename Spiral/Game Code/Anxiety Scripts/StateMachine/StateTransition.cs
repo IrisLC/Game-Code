@@ -44,8 +44,8 @@ public class StateTransition : ScriptableObject
         return Predicate.Evaluate(Parent);
     }
 
-    // AfterTime transitions
-    #region 
+
+    #region AfterTime transitions
     public bool HasTimer { get; private set; }
 
     void OnValidate()

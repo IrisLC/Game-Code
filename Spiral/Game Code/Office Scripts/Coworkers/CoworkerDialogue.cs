@@ -66,7 +66,7 @@ public class CoworkerDialogue : MonoBehaviour
     /// An array of each text file, one for each day
     /// Should be different for each coworker
     /// </summary>
-    [SerializeField] TextAsset[] inkFiles;
+    [SerializeField] Ink.UnityIntegration.InkFile[] inkFiles;
 
     /// <summary>
     /// Time delay between text boxes and dialogue options
@@ -199,7 +199,7 @@ public class CoworkerDialogue : MonoBehaviour
         btn.GetComponent<Button>().onClick.AddListener(() => { MakeChoice(index); });
     }
 
-    public void EnterDialogueMode(TextAsset inkJSON)
+    public void EnterDialogueMode(Ink.UnityIntegration.InkFile inkJSON)
     {
         //Loads a saved story state if it exists or creates a new story if its not been called yet
         if (story != null && SavedStoryState != "")
@@ -210,7 +210,7 @@ public class CoworkerDialogue : MonoBehaviour
         else if (story == null)
         {
             //Creates a new story from the provided JSON file
-            story = new Story(inkJSON.text);
+            story = new Story(inkJSON.storyJson);
         }
 
         ContinueStory();
@@ -273,7 +273,7 @@ public class CoworkerDialogue : MonoBehaviour
 
             //Sets text for both active speaker and the actual text of the conversation
 
-            string currentSpeaker = DialogueManager.HandleTags(story.currentTags);
+            string currentSpeaker = DialogueManager.GetSpeaker(story.currentTags);
 
             bool isMallorySpeaking = currentSpeaker == "Player";
 
@@ -385,6 +385,16 @@ public class CoworkerDialogue : MonoBehaviour
         if (instance == this)
         {
             instance = null;
+
+            for (int i = 0; i < choices.Length; i++)
+            {
+                if (choices[i])
+                {
+                    choices[i].GetComponent<Button>().onClick.RemoveAllListeners();
+                    choices[i].SetActive(false);
+                }
+
+            }
         }
     }
 }

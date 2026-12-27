@@ -186,6 +186,10 @@ public class OfficeCamera : MonoBehaviour
     /// <param name="context"></param>
     void Interact(InputAction.CallbackContext context)
     {
+        if (PauseManager.isGamePaused)
+        {
+            return;
+        }
 
         Vector2 mousePos = Mouse.current.position.ReadValue();
         Ray ray = mCamera.ScreenPointToRay(mousePos);
@@ -227,6 +231,14 @@ public class OfficeCamera : MonoBehaviour
                         coroutine = StartCoroutine(ChangeFOV(mCamera.fieldOfView, ComputerFOV));
                         HoverOff?.Invoke();
                         return;
+                    }
+
+                    if (GameManager.CurrentLevelType == GameManager.LevelTypes.Home)
+                    {
+                        if (ServiceLocator<HomeManager>.GetService().beginningOption.isActiveAndEnabled)
+                        {
+                            return;
+                        }
                     }
 
                     OpenComputer();
@@ -359,8 +371,9 @@ public class OfficeCamera : MonoBehaviour
                 rotationModifier = CameraRotationSpeed * Time.deltaTime;
                 break;
             case CameraDirection.Middle:
+                CoworkerManager coworkerManager = ServiceLocator<CoworkerManager>.GetService();
                 // if there is a coworker active then do the subtle pan
-                if (ServiceLocator<CoworkerManager>.GetService().isCoworkerActive)
+                if (coworkerManager != null && coworkerManager.isCoworkerActive)
                 {
                     rotationModifier = -CameraRotationSpeed / coworkerPassiveCameraSpeedModifier * Time.deltaTime;
                     break;

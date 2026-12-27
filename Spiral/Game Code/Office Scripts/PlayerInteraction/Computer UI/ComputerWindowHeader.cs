@@ -1,3 +1,4 @@
+
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -28,6 +29,13 @@ public class ComputerWindowHeader : MonoBehaviour, IDragHandler, IBeginDragHandl
     {
         RectTransformUtility.ScreenPointToLocalPointInRectangle(rect.parent as RectTransform,
             eventData.position, Camera.main, out Vector2 mousePosition);
+
+        // if the mouse is outside of the computer don't drag
+        if (!(GORegistry.GetObject(GORegistry.KnownKeys.ComputerUI).transform as RectTransform).rect.Contains(mousePosition))
+        {
+            return;
+        }
+
         RectTransformUtility.ScreenPointToLocalPointInRectangle(rect.parent as RectTransform,
             eventData.pressPosition, Camera.main, out Vector2 pressPosition);
 

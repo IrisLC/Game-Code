@@ -18,20 +18,26 @@ public class GameManager : MonoBehaviour
     /// </summary>
     public static OfficeManager officeManager;
 
-    public bool hasFinishedTutorial;
+    public static GameModifier GameModifiers { get; internal set; }
+    [SerializeField] GameModifier gameModifiers;
 
-    //Scenes
-    #region 
+    public bool hasFinishedTutorial;
+    /// <summary>
+    /// Whether or not the player made it to the goal of the maze they were in
+    /// </summary>
+    public bool SucceededMaze;
+
+    #region Scenes
     /// <summary>
     /// The possible levels that could be active
     /// </summary>
-    public enum LevelTypes { Null, MainMenu, Office, Spiral, Home, Tutorial, Credits }
+    public enum LevelTypes { Null, MainMenu, Office, Spiral, Home, Tutorial, Credits, Outro }
     /// <summary>
     /// The level we are currently in
     /// </summary>
     public static LevelTypes CurrentLevelType = LevelTypes.MainMenu;
-
-
+    static LevelTypes LastLevelType = LevelTypes.Null;
+    LevelTypes LoadingLevelType = LevelTypes.MainMenu;
 
     [SerializeField] SingleSceneReferences singleSceneReferences;
     static SingleSceneReferences SingleSceneReference;
@@ -46,7 +52,8 @@ public class GameManager : MonoBehaviour
     /// If the pause screen should be accessible in the current level
     /// </summary>
     bool ShouldHavePauseScreen;
-    static bool isEnteringOfficeFromSpiral;
+    public static bool isEnteringOfficeFromSpiral => CurrentLevelType == LevelTypes.Office && LastLevelType == LevelTypes.Spiral;
+
     /// <summary>
     /// The name of the scene in the current level that should be set to be the active scene type
     /// </summary>
@@ -54,7 +61,7 @@ public class GameManager : MonoBehaviour
     /// <summary>
     /// Should we play the office intro sequence
     /// </summary>
-    static bool shouldPlayTutorial;
+    public static bool HasPlayedTutorial;
     /// <summary>
     /// The AsyncOperations generated when loading a batch of scenes asynchronously. Used to control when scenes load in relation to one another.
     /// </summary>
@@ -67,13 +74,12 @@ public class GameManager : MonoBehaviour
     /// The names of the scenes being loaded in an async batch.
     /// </summary>
     static HashSet<string> SceneNamesBeingLoaded = new();
+
+    static bool loadingSingle;
     #endregion
-    /// <summary>
-    /// Whether or not the player made it to the goal of the maze they were in
-    /// </summary>
-    public bool SucceededMaze;
-    // Inputs
-    #region 
+
+
+    #region Inputs
     /// <summary>
     /// If the playerInput variable has been successfully created
     /// </summary>
@@ -95,6 +101,7 @@ public class GameManager : MonoBehaviour
     public enum Days { Null = 0, Monday = 1, Tuesday = 2, Wednesday = 3, Thursday = 4, Friday = 5 }
     public static Days CurrentDay { get; private set; } = Days.Monday;
 
+    #region Testing Data
     /// <summary>
     /// The day of the week to start the game in
     /// </summary>
@@ -104,7 +111,12 @@ public class GameManager : MonoBehaviour
     /// The level type to start the game as
     /// </summary>
     [SerializeField] LevelTypes StartingLevelType;
-    [SerializeField] int TotalNumberOfDays = 2;
+    [SerializeField] int TotalNumberOfDays = 5;
+#if UNITY_EDITOR || DEMO_BUILD
+#pragma warning disable 0414
+    [SerializeField] int TotalNumberOfDaysDemo = 2;
+#pragma warning restore 0414
+#endif
     /// <summary>
     /// Should we make sure the office intro sequence plays
     /// </summary>
@@ -113,6 +125,9 @@ public class GameManager : MonoBehaviour
     /// If we are starting the game with a test configuration
     /// </summary>
     static bool isTestLoading;
+    static bool hasTestBeenSetup = false;
+
+    public static bool IsLoadingGame { get; private set; }
 
 #if UNITY_EDITOR
     /// <summary>
@@ -120,6 +135,7 @@ public class GameManager : MonoBehaviour
     /// </summary>
     internal static bool isDebugging;
 #endif
+    #endregion
 
     void Awake()
     {
@@ -132,25 +148,52 @@ public class GameManager : MonoBehaviour
         Instance = this;
         DontDestroyOnLoad(gameObject);
         ServiceLocator<GameManager>.ProvideService(this);
+        GameModifiers = gameModifiers;
 
         SceneManager.sceneLoaded += OnSceneLoad;
         SingleSceneReference = singleSceneReferences;
         Assert.IsTrue(SceneManager.GetSceneByBuildIndex(0).name == SingleSceneReference.AlwaysActive,
             "The scene Always Active must be at build index 0");
 
+#if DEMO_BUILD
+        TotalNumberOfDays = TotalNumberOfDaysDemo;
+#endif
+
         SetupScenes();
         LoadLevelType(CurrentLevelType);
         SetupInputs();
+    }
+
+    #region Game Setup
+    bool TryLoadGame()
+    {
+        GameStateData data = GameSaveManager.LoadGameState();
+
+        if (data == null)
+        {
+            return false;
+        }
+
+        CurrentDay = data.CurrentDay;
+        //CurrentLevelType = data.CurrentLevel;
+        HasPlayedTutorial = data.HasTutorialPlayed;
+        LoadingLevelType = data.CurrentLevel;
+
+        return true;
     }
 
     void SetupScenes()
     {
         foreach (SceneConfigurations configuration in configurationsList)
         {
-            Configurations.Add(configuration.SceneType, configuration);
+            Configurations.TryAdd(configuration.SceneType, configuration);
         }
 
 #if UNITY_EDITOR
+        if (hasTestBeenSetup)
+        {
+            return;
+        }
         // So in testing we can set base values and start at different scenes and on different days
         if (StartingLevelType != LevelTypes.Null)
         {
@@ -164,7 +207,8 @@ public class GameManager : MonoBehaviour
             isTestLoading = true;
         }
 
-        shouldPlayTutorial = testPlayTutorial;
+        HasPlayedTutorial = !testPlayTutorial;
+        hasTestBeenSetup = true;
 #endif
     }
 
@@ -179,6 +223,7 @@ public class GameManager : MonoBehaviour
             PlayerInputInitialized = true;
         }
     }
+    #endregion
 
     void OnEnable()
     {
@@ -193,24 +238,39 @@ public class GameManager : MonoBehaviour
     public static void LoadLevelType(LevelTypes levelType)
     {
         // If this is called telling us to go to the same level type as we are already in, don't do anything
-        if ((levelType == LevelTypes.Null || (CurrentLevelType == levelType && levelType != LevelTypes.MainMenu))
+        if ((levelType == LevelTypes.Null || (CurrentLevelType == levelType && levelType != Instance.LoadingLevelType))
                 && !isTestLoading)
         {
             return;
         }
+
+        Instance.LoadingLevelType = LevelTypes.Null;
         isTestLoading = false;
         // the levelType we came from
-        LevelTypes oldLevelType = CurrentLevelType;
+        LastLevelType = CurrentLevelType;
         CurrentLevelType = levelType;
+
+        if (LastLevelType != LevelTypes.MainMenu)
+        {
+            IsLoadingGame = false;
+        }
+
+        if (LastLevelType == LevelTypes.Home)
+        {
+            GameSaveManager.ShouldLoadHome = false;
+        }
+        else if (LastLevelType == LevelTypes.Office)
+        {
+            GameSaveManager.ShouldLoadOffice = false;
+        }
 
         switch (levelType)
         {
             case LevelTypes.MainMenu:
                 // Other stuff may need to be done when we implement a "return to main menu" button
-                if (oldLevelType == LevelTypes.Credits)
+                if (LastLevelType != LevelTypes.Null && LastLevelType != LevelTypes.MainMenu)
                 {
                     ResetData();
-                    UnloadAllScenes(true);
                     LoadScene(SingleSceneReference.AlwaysActive);
                     return; // When AlwaysActive loads a new GameManager will be created, and it will load the main menu
                 }
@@ -227,28 +287,42 @@ public class GameManager : MonoBehaviour
                 return;
 
             case LevelTypes.Office:
-                if (oldLevelType == LevelTypes.Tutorial)
+                if (LastLevelType == LevelTypes.Tutorial)
                 {
-                    shouldPlayTutorial = true;
+                    HasPlayedTutorial = false;
+                }
+                else if (LastLevelType == LevelTypes.Home)
+                {
+                    CurrentDay++;
                 }
 
-                isEnteringOfficeFromSpiral = oldLevelType == LevelTypes.Spiral;
+                LoadConfiguration(Configurations[LevelTypes.Office]);
+                return;
 
+            case LevelTypes.Home:
                 if (CurrentDay == Days.Friday || (int)CurrentDay == Instance.TotalNumberOfDays)
                 {
-                    UnloadAllScenes();
-                    LoadScene(SingleSceneReference.Credits);
+                    CurrentLevelType = LevelTypes.Outro;
+                    LoadSingleScene(SingleSceneReference.ElevatorOutro);
                     return;
                 }
-                goto case LevelTypes.Home; // C# refuses to allow fall through if preceding block has code
-            case LevelTypes.Home:
+
+                if (IsLoadingGame)
+                {
+                    LoadSingleScene(SingleSceneReference.OfficeManagerOnly);
+                }
+
+                LoadConfiguration(Configurations[LevelTypes.Home]);
+                return;
+
             case LevelTypes.Spiral:
-                LoadConfiguration(Configurations[levelType]);
+                LoadConfiguration(Configurations[LevelTypes.Spiral]);
                 return;
 
         }
     }
 
+    #region Scene Management
     /// <summary>
     /// Load a series of scene based off of a provided level configuration
     /// </summary>
@@ -282,7 +356,7 @@ public class GameManager : MonoBehaviour
             }
         }
 
-        if (configuration.SceneType == LevelTypes.Office && shouldPlayTutorial)
+        if (configuration.SceneType == LevelTypes.Office && !HasPlayedTutorial)
         {
             ScenesToLoad.Add(SingleSceneReference.OfficeIntro);
         }
@@ -314,6 +388,7 @@ public class GameManager : MonoBehaviour
         }
     }
 
+    #region Scene Async
     /// <summary>
     /// Loads a batch of scenes asynchronously and readies them to load as soon to one another as possible, 
     ///     and for all Start functions in the scene to be called together.
@@ -400,6 +475,11 @@ public class GameManager : MonoBehaviour
 
         AsyncLoadWait = null;
 
+        if ((CurrentLevelType == LevelTypes.Office && !isEnteringOfficeFromSpiral) || CurrentLevelType == LevelTypes.Home)
+        {
+            SaveCommands.SaveAll();
+        }
+
         foreach (string sceneName in SceneNamesBeingLoaded.Reverse())
         {
             Scene scene = SceneManager.GetSceneByName(sceneName);
@@ -416,8 +496,8 @@ public class GameManager : MonoBehaviour
         }
 
         // TODO: Takeaway loading screen
-
     }
+    #endregion
 
     /// <summary>
     /// Loads a level that should consist of the AlwaysActive scene and one additional scene.
@@ -427,6 +507,7 @@ public class GameManager : MonoBehaviour
     {
         UnloadAllScenes();
         ActiveScene = sceneName;
+        loadingSingle = true;
         LoadScene(sceneName, LoadSceneMode.Additive);
     }
 
@@ -463,16 +544,21 @@ public class GameManager : MonoBehaviour
 
         // If this scene is being loaded as part of an async batch then disable all the root objects so Start is not called yet.
         if (mode == LoadSceneMode.Additive && SceneNamesBeingLoaded.Contains(scene.name)
-            && scene.name != SingleSceneReference.AlwaysActive)
+            && scene.name != SingleSceneReference.AlwaysActive && !loadingSingle)
         {
             foreach (GameObject rootObject in scene.GetRootGameObjects())
             {
                 rootObject.SetActive(false);
             }
         }
-
+        else if (loadingSingle)
+        {
+            loadingSingle = false;
+        }
     }
+    #endregion
 
+    #region Day Setup
     /// <summary>
     /// Handles how to enter an office scene depending on if we came from a maze scene, are just starting the game, or neither.
     /// </summary>
@@ -498,62 +584,46 @@ public class GameManager : MonoBehaviour
                 officeManager = ServiceLocator<OfficeManager>.GetService();
                 officeManager.gameObject.SetActive(true);
             }
-            else
+
+            if (LastLevelType == LevelTypes.Home)
             {
-                CurrentDay++;
                 officeManager.StartDay();
             }
 
             GORegistry.GetObject(GORegistry.KnownKeys.DayText)
                 .GetComponent<TextMeshProUGUI>().SetText(CurrentDay.ToString());
             Canvas.ForceUpdateCanvases();
-            shouldPlayTutorial = false;
         }
     }
 
     public void SetDailyModifiers()
     {
+        if (CurrentDay == Days.Null)
+        {
+            return;
+        }
         DailyModifiers modifiers = ServiceLocator<DailyModifiers>.GetService();
         modifiers.ModifiersSO = dayModifiers[(int)CurrentDay - 1];
         modifiers.SetupModifiers();
     }
+    #endregion
 
+    #region Game Reset
     void OnDestroy()
     {
         // Resets static variables
         if (Instance == this)
         {
+            //ResetData();
             Instance = null;
             officeManager = null;
             OfficeInputs.Disable();
             AnxietyInputs.Disable();
             PlayerInputInitialized = false;
             CurrentDay = Days.Null;
+            CurrentLevelType = LevelTypes.MainMenu;
             OfficeIntro.ResetIntroStatus();
-#if UNITY_EDITOR
-            // If we are working in the unity editor, erase the saved story file so that save data is not carried over between play sessions
-            DialogueManager.EraseSavedStory();
-#endif
         }
-    }
-
-    /// <summary>
-    /// Starts a new game
-    /// </summary>
-    public static void StartGame()
-    {
-#if UNITY_EDITOR
-        if (isDebugging) Debug.Log("Start Game");
-#endif
-        LoadLevelType(LevelTypes.Tutorial);
-    }
-
-    /// <summary>
-    /// Destroys all DontDestroyOnLoad objects and loads the Main menu
-    /// </summary>
-    public static void ResetGame()
-    {
-        LoadLevelType(LevelTypes.MainMenu);
     }
 
     public static void ResetData()
@@ -564,7 +634,55 @@ public class GameManager : MonoBehaviour
         }
         PercentNotifyReceiver<IncomingEmailData>.ResetData();
         PercentNotifyReceiver<CoworkerSpawnData>.ResetData();
-        DialogueManager.EraseSavedStory();
+        CoworkerManager.ClearCoworkerQueue();
+        DialogueManager.ClearDialogueData();
+        GameSaveManager.ShouldLoadHome = false;
+        GameSaveManager.ShouldLoadOffice = false;
+    }
+    #endregion
+
+    #region Menu Button Interactions
+    /// <summary>
+    /// Starts a new game
+    /// </summary>
+    public static void StartGame()
+    {
+#if UNITY_EDITOR
+        if (isDebugging) Debug.Log("Start Game");
+#endif
+        SaveCommands.DeleteAll();
+        DialoguePlayer.firstDialogue = true;
+        LoadLevelType(LevelTypes.Tutorial);
+    }
+
+    public static void LoadGame()
+    {
+        if (Instance.TryLoadGame())
+        {
+            IsLoadingGame = true;
+            GameSaveManager.ShouldLoadHome = true;
+            GameSaveManager.ShouldLoadOffice = true;
+            LoadLevelType(Instance.LoadingLevelType);
+        }
+        else
+        {
+            StartGame();
+        }
+    }
+
+    /// <summary>
+    /// Destroys all DontDestroyOnLoad objects and loads the Main menu
+    /// </summary>
+    public static void ResetGame()
+    {
+        SaveCommands.DeleteAll();
+        LoadLevelType(LevelTypes.MainMenu);
+    }
+
+    public static void ExitToTitle()
+    {
+        ResetData();
+        LoadLevelType(LevelTypes.MainMenu);
     }
 
     /// <summary>
@@ -578,4 +696,5 @@ public class GameManager : MonoBehaviour
 #endif
         Application.Quit();
     }
+    #endregion
 }

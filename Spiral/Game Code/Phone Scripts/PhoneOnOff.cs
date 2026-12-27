@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -13,6 +14,7 @@ public class PhoneOnOff : MonoBehaviour
     [SerializeField] AudioSource phoneButtonPressed;
 
     [SerializeField] GameObject tablePhone;
+    [SerializeField] List<GameObject> Tabs;
 
     [SerializeField] float gameSpeed = .5f;
 
@@ -31,6 +33,7 @@ public class PhoneOnOff : MonoBehaviour
     {
         ServiceLocator<PhoneOnOff>.ProvideService(this);
         PhoneLambda = (context) => OnOffPressed();
+        OfficeManager.OnDayStart += OpenHomeScreen;
     }
 
     void Start()
@@ -55,6 +58,11 @@ public class PhoneOnOff : MonoBehaviour
     {
 
         GameManager.OfficeInputs.OpenPhone.performed -= PhoneLambda;
+    }
+
+    void OnDestroy()
+    {
+        OfficeManager.OnDayStart -= OpenHomeScreen;
     }
 
     void OnOffPressed()
@@ -138,6 +146,18 @@ public class PhoneOnOff : MonoBehaviour
         PhoneOff?.Invoke();
         Cursor.lockState = previousLockMode;
         Cursor.visible = wasCursorVisible;
+    }
+
+    void OpenHomeScreen()
+    {
+        foreach (GameObject tab in Tabs)
+        {
+            if (tab)
+            {
+                tab.SetActive(false);
+            }
+        }
+        GORegistry.GetObject(GORegistry.KnownKeys.PhoneHomeScreen).SetActive(true);
     }
 
     /// <summary>

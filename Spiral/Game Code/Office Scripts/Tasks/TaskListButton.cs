@@ -17,6 +17,6 @@ public class TaskListButton : MonoBehaviour, IPointerClickHandler
     /// <param name="eventData"></param>
     public virtual void OnPointerClick(PointerEventData eventData)
     {
-        ServiceLocator<ComputerScript>.GetService().tasksWindow.ChangeItem(RelevantTask.TaskUIObject);
+        ServiceLocator<TasksWindow>.GetService().ChangeItem(RelevantTask.TaskUIObject);
     }
 }

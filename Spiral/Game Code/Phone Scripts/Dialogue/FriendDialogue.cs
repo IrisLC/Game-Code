@@ -1,5 +1,3 @@
-using System.Diagnostics;
-
 public class FriendDialogue : ACharacterDialogueClass
 {
     // The file that is used is the text file not the ink file
@@ -7,6 +5,12 @@ public class FriendDialogue : ACharacterDialogueClass
     void Awake()
     {
         ServiceLocator<FriendDialogue>.ProvideService(this);
+    }
+
+    protected override void OnEnable()
+    {
+        player = DialogueManager.TryGetPlayer(DialogueVariables.PossibleSpeakers.Hope);
+        base.OnEnable();
     }
 
     public override void StartDialogueForCharacter()
@@ -24,25 +28,16 @@ public class FriendDialogue : ACharacterDialogueClass
 
         UpdateEnums(dialogue);
         // plays messages of the serilzed field, the second part is going to be the knot that it goes to.
-        switch (HopeHighestCompletedDialogue)
-        {
-            case HopeCompletedDay.Hope0:
-                if (!DialogueManager.completedDialogues.Contains("hope1"))
-                {
-                    player = DialogueManager.GetInstance().EnterDialogueMode("hope1");
-                }
-                break;
-            case HopeCompletedDay.Hope1:
-                if (!DialogueManager.completedDialogues.Contains("hope21"))
-                {
-                    player = DialogueManager.GetInstance().EnterDialogueMode("hope21");
-                }
-                break;
-        }
 
         if (messageNotification.IsIntroSequence)
         {
-            player = DialogueManager.GetInstance().EnterDialogueMode("hopet1");
+            player = DialogueManager.GetInstance().EnterDialogueMode(DialogueVariables.PossibleSpeakers.Hope);
+            return;
+        }
+
+        if (!DialogueManager.CompletedDialoguesToday.Contains(DialogueVariables.PossibleSpeakers.Hope))
+        {
+            player = DialogueManager.GetInstance().EnterDialogueMode(DialogueVariables.PossibleSpeakers.Hope);
         }
     }
 

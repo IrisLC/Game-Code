@@ -11,7 +11,7 @@ public abstract class PercentNotifyReceiver<T> : MonoBehaviour where T : Percent
     /// The list of data that will be spawned today, used for adding data in inspector.
     /// DO NOT USE OUTSIDE OF AWAKE
     /// </summary>
-    [SerializeField] protected List<T> toSpawnToday = new();
+    protected List<T> toSpawnToday = new();
     /// <summary>
     /// A dictionary for every data object that is meant to be spawned, 
     /// the key is the time when they should spawn.
@@ -24,7 +24,7 @@ public abstract class PercentNotifyReceiver<T> : MonoBehaviour where T : Percent
     /// <summary>
     /// Converts toSpawnToday entries into ToSpawn entries
     /// </summary>
-    protected virtual void Awake()
+    protected virtual void Start()
     {
         foreach (T data in toSpawnToday)
         {

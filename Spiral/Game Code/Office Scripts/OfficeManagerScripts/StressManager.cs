@@ -46,7 +46,7 @@ public class StressManager : IDisposable
     public static float PerTaskMultiplier { get; private set; } = 1;
     public static float OverdueMultiplier { get; private set; } = 1;
 
-    public float sleepPunishment;
+    public static float sleepPunishment;
 
     public StressManager(MonoBehaviour Parent = null)
     {
@@ -58,7 +58,7 @@ public class StressManager : IDisposable
 
         ResetStress();
         ServiceLocator<StressManager>.ProvideService(this);
-        //windowController = GameObject.Find("Window").GetComponent<WindowWeatherController>();
+        GameSaveManager.LoadStressData(true);
     }
 
 
@@ -68,6 +68,8 @@ public class StressManager : IDisposable
         OfficeManager.OnDayStart -= ResetStress;
         OfficeManager.OnDayEnd -= ResetStress;
         OfficeManager.OnDayResumeWithCompleted -= OnResumeDay;
+        ResetStress();
+        sleepPunishment = 0;
     }
 
     /// <summary>
@@ -116,7 +118,7 @@ public class StressManager : IDisposable
             }
         }
 
-        UpdateStress((ServiceLocator<DailyModifiers>.GetService().GetPassiveStressModifier() + sleepPunishment) * PerTaskMultiplier * OverdueMultiplier
+        UpdateStress((GameManager.GameModifiers.BasicStressAdder + sleepPunishment) * PerTaskMultiplier * OverdueMultiplier
             * Time.fixedDeltaTime * gameSpeed);
     }
 
@@ -126,7 +128,6 @@ public class StressManager : IDisposable
     /// <param name="modificationValue">the value to add</param>
     public static void UpdateStress(float modificationValue)
     {
-        if (!OfficeManager.IsOfficePlaying) return;
 
         StressLevel += modificationValue;
         StressLevel = Math.Clamp(StressLevel, 0, StressThreshold);
@@ -143,7 +144,7 @@ public class StressManager : IDisposable
         }
         else
         {
-            ResetStress(ServiceLocator<DailyModifiers>.GetService().GetStressPunishment());
+            ResetStress(GameManager.GameModifiers.MazeFailStressPunishment);
         }
     }
 

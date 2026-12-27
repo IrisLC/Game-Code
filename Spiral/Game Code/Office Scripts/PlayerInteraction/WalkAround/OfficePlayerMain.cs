@@ -52,6 +52,14 @@ public class OfficePlayerMain : MonoBehaviour
         pRef.PlayerInputs.InteractPressed += Interact;
     }
 
+    void Start()
+    {
+        if (OfficeManager.IsInIntro)
+        {
+            transform.position = GORegistry.GetObject("PlayerIntroSpawn").transform.position;
+        }
+    }
+
     // Update is called once per frame
     void Update()
     {
@@ -109,6 +117,11 @@ public class OfficePlayerMain : MonoBehaviour
     /// <returns>true if the player can interact with an item</returns>
     bool InteractionCheck(out Interactable OutedInteractable)
     {
+        if (PauseManager.isGamePaused)
+        {
+            OutedInteractable = null;
+            return false;
+        }
         Transform CameraTransform = pRef.OfficePlayerCamera.transform;
         if (Physics.Raycast(CameraTransform.position, CameraTransform.forward, out RaycastHit hit, InteractionCheckDistance))
         {
@@ -116,6 +129,11 @@ public class OfficePlayerMain : MonoBehaviour
             {
                 if (interactable.gameObject.tag == "TeaBox")
                 {
+                    if (OfficeManager.IsInIntro)
+                    {
+                        OutedInteractable = null;
+                        return false;
+                    }
                     PickupTea(interactable.gameObject);
                     OutedInteractable = null;
                     return false;

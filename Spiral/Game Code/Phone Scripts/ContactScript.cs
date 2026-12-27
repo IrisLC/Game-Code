@@ -13,7 +13,7 @@ public class ContactScript : MonoBehaviour
     /// </summary>
     static LinkedList<ContactData> Contacts = new LinkedList<ContactData>();
     /// <summary>
-    /// The set of contacts we've created, used so we do not need to loop to see if Contacts contains a contactData
+    /// The set of contacts we've created, used to we do not need to loop to see if Contacts contains a contactData
     /// </summary>
     static HashSet<ContactData> CreatedContacts = new();
     [SerializeField] List<ContactData> ContactsToLoad = new();
@@ -37,6 +37,18 @@ public class ContactScript : MonoBehaviour
         }
 
         BuildList();
+    }
+
+    void Start()
+    {
+        // If we've not created any contacts but there's messages in the chat history
+        if (CreatedContacts.Count < ChatHistory.history.Count)
+        {
+            foreach (DialogueVariables.PossibleSpeakers speaker in ChatHistory.history.Keys)
+            {
+                OnMessageSend(speaker);
+            }
+        }
     }
 
     void OnDestroy()
@@ -63,7 +75,7 @@ public class ContactScript : MonoBehaviour
             {
                 string lastText = contact.lastText;
                 TextContactScript card = Instantiate(contactPrefab, contentParent);
-                card.SetData(contact.id, contact.profile, contact.displayName, lastText, contactManager);
+                card.SetData(contact, lastText, contactManager);
                 contactEntries.Add(card);
             }
         }

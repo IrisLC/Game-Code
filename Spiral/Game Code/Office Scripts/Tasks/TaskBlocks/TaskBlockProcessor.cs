@@ -49,6 +49,12 @@ public class TaskBlockProcessor : MonoBehaviour
                 case ATask.TaskType.Weather:
                     type = "Weather";
                     break;
+                case ATask.TaskType.PTO:
+                    type = "Paid Time Off";
+                    break;
+                case ATask.TaskType.Shipping:
+                    type = "Shipping";
+                    break;
             }
 
 
@@ -64,6 +70,14 @@ public class TaskBlockProcessor : MonoBehaviour
         ATask.OnTaskFinish += CheckTask;
     }
 
+    void OnEnable()
+    {
+        if (taskBlock != null)
+        {
+            isDueToday = taskBlock.DayDue == GameManager.CurrentDay;
+        }
+    }
+
     void OnDestroy()
     {
         ATask.OnTaskFinish -= CheckTask;
@@ -76,12 +90,24 @@ public class TaskBlockProcessor : MonoBehaviour
 
     void Update()
     {
-        if (isDueToday && !isOverdue && RemainingTime <= RemainingTimeToStartGradient)
+        if (isOverdue)
+        {
+            return;
+        }
+
+        if (isDueToday && RemainingTime <= RemainingTimeToStartGradient)
         {
             float normalizedTime = ((float)RemainingTime).Remap(RemainingTimeToStartGradient, 0, 0, 1);
             Background.color = gradient.Evaluate(normalizedTime);
             CheckOverdue(this);
         }
+
+        if (isDueToday && taskBlock.DayDue < GameManager.CurrentDay)
+        {
+            OnOverdue(this);
+        }
+
+
     }
 
     void CheckTask(ATask Task, bool Correct, int Weight)

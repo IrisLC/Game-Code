@@ -21,7 +21,6 @@ public class DialoguePlayer
     public Transform MessagesContainer { get; private set; }
     public string flowName { get => Contact.ToString(); }
     Story story { get => DialogueManager.story; }
-    string currentDialogueId;
     public bool dialogueFinished = false;
 
     float autoAdvanceDelay { get => diaManager.DelayPerCharacter; }
@@ -36,7 +35,6 @@ public class DialoguePlayer
     bool ChoicesQueued;
 
     public bool isRunning;
-    bool isStoryDone;
 
     Coroutine autoAdvanceCoroutine;
     string suspendedLine;
@@ -44,7 +42,8 @@ public class DialoguePlayer
     bool messageSuspended;
     bool isFirstMessage;
     string firstLine;
-    static bool firstDialogue = true;
+    public static bool firstDialogue = false;
+    public bool HaltedEarly;
 
 
     public DialoguePlayer(DialogueVariables.PossibleSpeakers contact)
@@ -52,9 +51,10 @@ public class DialoguePlayer
         Contact = contact;
     }
 
-    public void EnterDialogueMode(string dialogueId, Transform messageContainer)
+    public void EnterDialogueMode(Transform messageContainer)
     {
-        if (isStoryDone)
+        if (DialogueManager.FullyFinishedConversations.Contains(Contact)
+            || DialogueManager.CompletedDialoguesToday.Contains(Contact))
         {
             return;
         }
@@ -63,20 +63,34 @@ public class DialoguePlayer
         isFirstMessage = true;
         MessagesContainer = messageContainer;
 
-        DialogueManager.LoadSavedStory();
         if (!story.aliveFlowNames.Contains(flowName) || firstDialogue)
         {
             CreateFlow(Contact);
             firstDialogue = false;
         }
 
-        currentDialogueId = dialogueId;
-
         if (!messageSuspended)
         {
             ContinueStory();
         }
 
+    }
+
+    public void EnterEndingDialogue(Transform messageContainer)
+    {
+        MessagesContainer = messageContainer;
+        DialogueManager.story.SwitchFlow(Contact.ToString());
+
+#if DEMO_BUILD
+        DialogueManager.story.ChoosePathString("DemoEnding");
+#else
+        // TODO: Multiple endings
+        DialogueManager.story.ChoosePathString("hope5G1");
+#endif
+        isRunning = true;
+        TryClaimChoices();
+        isFirstMessage = true;
+        ContinueStory();
     }
 
     /// <summary>
@@ -87,18 +101,16 @@ public class DialoguePlayer
     {
         UnClaimChoices();
 
-        if (FinishedDialogue)
+        if (autoAdvanceCoroutine != null)
         {
-            DialogueManager.completedDialogues.Add(currentDialogueId);
-
-            if (autoAdvanceCoroutine != null)
+            diaManager?.StopCoroutine(autoAdvanceCoroutine);
+            if (messageSuspended)
             {
-                diaManager.StopCoroutine(autoAdvanceCoroutine);
-                if (messageSuspended)
-                {
-                    // if we had to stop the coroutine early, ensure that the message is still printed
-                    GameObject prefabToUse = suspendedSpeaker == "Player" ? diaManager?.messagePrefabRight : diaManager?.messagePrefabLeft;
+                // if we had to stop the coroutine early, ensure that the message is still printed
+                GameObject prefabToUse = suspendedSpeaker == "Player" ? diaManager?.messagePrefabRight : diaManager?.messagePrefabLeft;
 
+                if (prefabToUse && MessagesContainer)
+                {
                     GameObject msgGO = MonoBehaviour.Instantiate(prefabToUse, MessagesContainer);
                     msgGO.transform.SetAsFirstSibling();
 
@@ -107,16 +119,22 @@ public class DialoguePlayer
                     msgText.text = suspendedLine;
 
                     LayoutRebuilder.ForceRebuildLayoutImmediate(MessagesContainer as RectTransform);
-                    OnMessageSent?.Invoke(Contact);
                 }
+
+                OnMessageSent?.Invoke(Contact);
+                messageSuspended = false;
             }
+        }
+
+        if (FinishedDialogue)
+        {
             ConversationFinished?.Invoke(Contact);
         }
 
-        DialogueManager.SaveStory();
+        HaltedEarly = !FinishedDialogue;
 
         DialogueManager.DialogueVariableStopListening();
-        diaManager.HideChoices();
+        diaManager?.HideChoices();
 
         isRunning = false;
     }
@@ -126,8 +144,8 @@ public class DialoguePlayer
         if (isFirstMessage && firstLine != null)
         {
             string line = firstLine;
-            string currentSpeaker = DialogueManager.HandleTags(story.currentTags);
-            DialogueManager.GetChatHistory().AddMessage(Contact, currentSpeaker, line, MessagesContainer.gameObject);
+            string currentSpeaker = DialogueManager.GetSpeaker(story.currentTags);
+            DialogueManager.GetChatHistory().AddMessage(Contact, currentSpeaker, line);
             autoAdvanceCoroutine = diaManager?.StartCoroutine(AutoAdvanceTimer(line, currentSpeaker));
             return;
         }
@@ -169,23 +187,31 @@ public class DialoguePlayer
 #if UNITY_EDITOR
                 if (DialogueManager.isDebugging) Debug.Log("Empty line - ending dialogue");
 #endif
-                dialogueFinished = true;
-                ExitDialogueMode(dialogueFinished);
+                EndConversation();
                 return;
             }
+
+            string[] parsedTags = DialogueManager.ParseTags(story.currentTags);
 
             // checks the tags as well as adding it to the log
-
-            string currentSpeaker = DialogueManager.HandleTags(story.currentTags);
-            if (currentSpeaker == "End")
+            if (DialogueManager.IsDayEnd(parsedTags))
             {
-                firstLine = line;
-                LayoutRebuilder.ForceRebuildLayoutImmediate(MessagesContainer as RectTransform);
-                ExitDialogueMode(true);
+                EndConversation();
+                DialogueManager.CompletedDialoguesToday.Add(Contact);
                 return;
             }
 
-            DialogueManager.GetChatHistory().AddMessage(Contact, currentSpeaker, line, MessagesContainer.gameObject);
+            if (DialogueManager.IsGameEnd(parsedTags))
+            {
+                EndConversation();
+                DialogueManager.FullyFinishedConversations.Add(Contact);
+                story.RemoveFlow(flowName);
+                return;
+            }
+
+            string currentSpeaker = DialogueManager.GetSpeaker(parsedTags);
+
+            DialogueManager.GetChatHistory().AddMessage(Contact, currentSpeaker, line);
 
 
 
@@ -198,10 +224,22 @@ public class DialoguePlayer
 #if UNITY_EDITOR
             if (DialogueManager.isDebugging) Debug.Log("!canContinue - ending dialogue");
 #endif
-            LayoutRebuilder.ForceRebuildLayoutImmediate(MessagesContainer as RectTransform);
-            ExitDialogueMode(true);
+            EndConversation();
         }
     }
+
+    void EndConversation()
+    {
+        dialogueFinished = true;
+        LayoutRebuilder.ForceRebuildLayoutImmediate(MessagesContainer as RectTransform);
+        ExitDialogueMode(true);
+        if (messageNotification.IsIntroSequence)
+        {
+            messageNotification.IsIntroSequence = false;
+            CreateFlow(Contact);
+        }
+    }
+
     // delays the next text
 
     IEnumerator AutoAdvanceTimer(string line, string currentSpeaker)
@@ -315,5 +353,11 @@ public class DialoguePlayer
                 Debug.LogError($"No starting knot specified for {Speaker}.");
                 return "";
         }
+    }
+
+    public static void ResetData()
+    {
+        PlayerClaimedChoices = null;
+        firstDialogue = true;
     }
 }

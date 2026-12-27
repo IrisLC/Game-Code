@@ -1,6 +1,5 @@
 using UnityEngine;
 using UnityEngine.Assertions;
-using UnityEngine.UI;
 
 public class Printer : MonoBehaviour
 {
@@ -29,7 +28,7 @@ public class Printer : MonoBehaviour
     void Awake()
     {
         ServiceLocator<Printer>.ProvideService(this);
-
+        PrintOffset = 0;
         instance = this;
         renderTexture = Resources.Load<RenderTexture>("RenderTextures/PaperPrint");
         Assert.IsNotNull(renderTexture);

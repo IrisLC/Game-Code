@@ -155,8 +155,8 @@ public class ComputerWindow : MonoBehaviour, IBeginDragHandler, IDragHandler, IE
         }
     }
 
-    // Hovering
-    #region
+
+    #region Hovering
     void CheckForOnEdge()
     {
         WindowEdgeHorizontal tempH = hoveringEdgeHorizontal;

@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -13,7 +14,6 @@ public class CoworkerManager : PercentNotifyReceiver<CoworkerSpawnData>
     [SerializeField] public Transform messageContainer;
     [SerializeField] public GameObject[] choices;
 
-    [SerializeField] protected Dictionary<GameManager.Days, List<CoworkerSpawnData>> toSpawnTodayDict = new();
 
     /// <summary>
     /// The point in the world to spawn coworkers
@@ -24,7 +24,7 @@ public class CoworkerManager : PercentNotifyReceiver<CoworkerSpawnData>
     /// A queue of coworkers waiting to be spawned.
     /// If we try to spawn a coworker when one is already in the scene, the next coworker to be spawned will be added here
     /// </summary>
-    Queue<CoworkerSpawnData> coworkerBuffer = new();
+    static Queue<CoworkerSpawnData> coworkerBuffer = new();
     /// <summary>
     /// The current coworker talking to the player
     /// </summary>
@@ -36,11 +36,25 @@ public class CoworkerManager : PercentNotifyReceiver<CoworkerSpawnData>
 
     bool waitForPlayerToSit;
 
-    protected override void Awake()
+    void Awake()
     {
-        toSpawnToday = toSpawnTodayDict[GameManager.CurrentDay];
-        base.Awake();
         ServiceLocator<CoworkerManager>.ProvideService(this);
+    }
+
+    protected override void Start()
+    {
+        toSpawnToday.Clear();
+        foreach (var pair in ServiceLocator<DailyModifiers>.GetService().CoworkersToday)
+        {
+            pair.Value.PercentThroughDayToSend = pair.Key;
+            toSpawnToday.Add(pair.Value);
+        }
+        base.Start();
+
+        if (coworkerBuffer.Count > 0)
+        {
+            SpawnData(coworkerBuffer.Dequeue());
+        }
     }
 
     void Update()
@@ -104,9 +118,34 @@ public class CoworkerManager : PercentNotifyReceiver<CoworkerSpawnData>
     {
         activeCoworker = null;
 
+        SitStand.DisableStanding = false;
+        OfficeManager.BlockSpiralEnter = false;
+
+        if (OfficeManager.SpiralWasBlocked)
+        {
+            OfficeManager.SpiralWasBlocked = false;
+
+            OfficeManager.GetOfficeManager().EnterSpiral();
+            return;
+        }
+
         if (coworkerBuffer.Count != 0)
         {
-            SpawnData(coworkerBuffer.Dequeue());
+            if (gameObject.activeInHierarchy)
+            {
+                StartCoroutine(SpawnFromQueue());
+            }
         }
+    }
+
+    IEnumerator SpawnFromQueue()
+    {
+        yield return null;
+        SpawnData(coworkerBuffer.Dequeue());
+    }
+
+    public static void ClearCoworkerQueue()
+    {
+        coworkerBuffer.Clear();
     }
 }

@@ -1,7 +1,6 @@
 using Ink.Runtime;
 using Ink.UnityIntegration;
 using System.Collections.Generic;
-using System.IO;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Assertions;
@@ -9,6 +8,7 @@ using UnityEngine.UI;
 
 public class DialogueManager : MonoBehaviour
 {
+    // this script does a lot so I'm going to go section by section for it
 
     static DialogueManager instance;
 
@@ -23,7 +23,6 @@ public class DialogueManager : MonoBehaviour
     [SerializeField] InkFile mainInk;
     static InkFile MainInkFile;
 
-    // ink tags and related
 
     private GameObject[] choices;
 
@@ -41,7 +40,16 @@ public class DialogueManager : MonoBehaviour
     public static event DialoguePlayingState DialogueStarted;
     public static event DialoguePlayingState DialogueStopped;
 
+
+    #region Tag Variables
     const string SPEAKER_TAG = "speaker";
+    const int SPEAKER_TAG_INDEX = 0;
+    const string DAY_END_TAG = "DAY_END";
+    const int DAY_END_TAG_INDEX = 1;
+    const string GAME_END_TAG = "GAME_END";
+    const int GAME_END_TAG_INDEX = 2;
+    const string END_TAG_OUTPUT = "End";
+    #endregion
 
     public static DialogueVariables dialogueVariables;
     /// <summary>
@@ -53,11 +61,14 @@ public class DialogueManager : MonoBehaviour
     /// </summary>
     DialoguePlayer currentChoicePlayer;
 
-    // Set that keeps which Dialogues have been completed
-    // Note: Changed to HashSet from Dictionary because if Dialogues are only added on completion, then the bool aspect
-    // of the dictionary is useless and just taking up more memory
-
-    public static HashSet<string> completedDialogues = new HashSet<string>();
+    /// <summary>
+    /// Set that keeps which contacts have had their conversations finished for the day
+    /// </summary>
+    public static HashSet<DialogueVariables.PossibleSpeakers> CompletedDialoguesToday = new();
+    /// <summary>
+    /// Set that keeps which contacts have had their conversations finished for the rest of the game
+    /// </summary>
+    public static HashSet<DialogueVariables.PossibleSpeakers> FullyFinishedConversations = new();
 
     public static Story story { get; private set; }
     const string RelativeDirectoryPath = "DialogueSaves";
@@ -83,16 +94,27 @@ public class DialogueManager : MonoBehaviour
         }
         instance = this;
         ServiceLocator<DialogueManager>.ProvideService(this);
-
+        OfficeManager.OnDayStart += ClearDayFinish;
         if (mainInk != null)
         {
             MainInkFile = mainInk;
         }
 
-        LoadSavedStory();
-        // dialogueVariables = new DialogueVariables(globalsInkFile.filePath);
-        dialogueVariables = new DialogueVariables();
+        if (story == null)
+        {
+            CreateStory();
+        }
+
+        if (dialogueVariables == null)
+        {
+            dialogueVariables = new DialogueVariables();
+        }
         dialogueVariables.StartListening();
+
+        if (GameSaveManager.ShouldLoadHome && GameSaveManager.ShouldLoadOffice)
+        {
+            StorySaveManager.LoadStory();
+        }
     }
 
     public static DialogueManager GetInstance()
@@ -112,28 +134,31 @@ public class DialogueManager : MonoBehaviour
             choices[i].GetComponent<Choice>().choiceNum = i;
             choices[i].transform.SetAsLastSibling();
         }
-    }
 
-    public static bool HasDialoguePlayed(string dialogueId)
-    {
-        return completedDialogues.Contains(dialogueId);
+        if (GameManager.isEnteringOfficeFromSpiral)
+        {
+            foreach (DialoguePlayer player in dialoguePlayers)
+            {
+                if (player.HaltedEarly)
+                {
+                    EnterDialogueMode(player.GetContact());
+                }
+            }
+        }
     }
 
     // enter the dialogue to spawn text by calling the story and then getting what text needs to get spawned in what order
 
-    public DialoguePlayer EnterDialogueMode(string dialogueId)
+    public DialoguePlayer EnterDialogueMode(DialogueVariables.PossibleSpeakers Speaker)
     {
-        DialogueVariables.PossibleSpeakers ActiveContact;
         Transform holder;
 
-        if (dialogueId.Contains("mom"))
+        if (Speaker == DialogueVariables.PossibleSpeakers.Mom)
         {
-            ActiveContact = DialogueVariables.PossibleSpeakers.Mom;
             holder = GORegistry.GetObject(GORegistry.KnownKeys.Mom).transform;
         }
-        else if (dialogueId.Contains("hope"))
+        else if (Speaker == DialogueVariables.PossibleSpeakers.Hope)
         {
-            ActiveContact = DialogueVariables.PossibleSpeakers.Hope;
             holder = GORegistry.GetObject(GORegistry.KnownKeys.Friend).transform;
         }
         else
@@ -142,8 +167,8 @@ public class DialogueManager : MonoBehaviour
             return null;
         }
 
-        DialoguePlayer player = GetOrAddPlayer(ActiveContact);
-        player.EnterDialogueMode(dialogueId, holder);
+        DialoguePlayer player = GetOrAddPlayer(Speaker);
+        player.EnterDialogueMode(holder);
 
         dialogueIsPlaying = true;
         DialogueStarted?.Invoke();
@@ -157,6 +182,16 @@ public class DialogueManager : MonoBehaviour
         DialogueStopped?.Invoke();
     }
 
+    public void PlayEnding()
+    {
+#if DEMO_BUILD
+        DialoguePlayer player = GetOrAddPlayer(DialogueVariables.PossibleSpeakers.Boss);
+#else
+        DialoguePlayer player = GetOrAddPlayer(DialogueVariables.PossibleSpeakers.Hope);
+#endif
+        player.EnterEndingDialogue(GORegistry.GetObject(GORegistry.KnownKeys.Friend).transform);
+    }
+
     /// <summary>
     /// Force stops all dialogue players
     /// </summary>
@@ -168,7 +203,8 @@ public class DialogueManager : MonoBehaviour
         }
     }
 
-// START code from other programmers
+
+    #region Choices
     // shows choices if needed and sets text
     public void DisplayChoices(DialoguePlayer player)
     {
@@ -248,39 +284,90 @@ public class DialogueManager : MonoBehaviour
         }
         Canvas.ForceUpdateCanvases();
     }
+    #endregion
 
-    // this splits the tags from the ink file and is the location to add more tags if we want to 
 
-    public static string HandleTags(List<string> currentTags)
+    #region Tags
+    /// <summary>
+    /// Takes the tags returned by story.currentTags, parses them, and returns the speaker
+    /// </summary>
+    /// <param name="currentTags">An array of tags that have not been parsed</param>
+    /// <returns>the speaker tagged for the line</returns>
+    public static string GetSpeaker(List<string> currentTags)
     {
-        string currentSpeaker = "";
+        return ParseTags(currentTags)[SPEAKER_TAG_INDEX];
+    }
+
+    /// <summary>
+    /// Gets the speaker from an array of parsed tags
+    /// </summary>
+    /// <param name="parsedTags">An array of tags returned by ParseTags()</param>
+    /// <returns>the speaker tagged for the line</returns>
+    public static string GetSpeaker(string[] parsedTags)
+    {
+        return parsedTags[SPEAKER_TAG_INDEX];
+    }
+
+    /// <summary>
+    /// Gets whether or not the day's conversation is over from an array of parsed tags
+    /// </summary>
+    /// <param name="parsedTags">An array of tags returned by ParseTags()</param>
+    /// <returns>true iff the day's conversations is over</returns>
+    public static bool IsDayEnd(string[] parsedTags)
+    {
+        return parsedTags[DAY_END_TAG_INDEX] == END_TAG_OUTPUT;
+    }
+
+    /// <summary>
+    /// Gets whether or not the conversation with a contact is done for the rest of the game 
+    ///     from an array of parsed tags
+    /// </summary>
+    /// <param name="parsedTags">An array of tags returned by ParseTags()</param>
+    /// <returns>true iff the conversation with a contact is fully finished</returns>
+    public static bool IsGameEnd(string[] parsedTags)
+    {
+        return parsedTags[GAME_END_TAG_INDEX] == END_TAG_OUTPUT;
+    }
+
+    /// <summary>
+    /// Parses the ink tags on a line of text
+    /// </summary>
+    /// <returns>An array of parsed tags, grouped as [speaker, dayEnd, gameEnd]</returns>
+    public static string[] ParseTags(List<string> currentTags)
+    {
+        string[] tags = { "", "", "" };
         foreach (string tag in currentTags)
         {
             string[] splitTag = tag.Split(':');
-            if (splitTag.Length != 2)
+            string tagValue = "";
+
+            if (splitTag.Length == 2)
             {
-                if (splitTag[0].Equals("DAY_END"))
-                {
-                    return "End";
-                }
-                else Debug.LogError("Tag could not be appropriately parsed: " + tag);
+                tagValue = splitTag[1].Trim();
             }
+
             string tagKey = splitTag[0].Trim();
-            string tagValue = splitTag[1].Trim();
 
             switch (tagKey)
             {
                 case SPEAKER_TAG:
-                    currentSpeaker = tagValue;
+                    tags[SPEAKER_TAG_INDEX] = tagValue;
+                    break;
+                case DAY_END_TAG:
+                    tags[DAY_END_TAG_INDEX] = END_TAG_OUTPUT;
+                    break;
+                case GAME_END_TAG:
+                    tags[GAME_END_TAG_INDEX] = END_TAG_OUTPUT;
                     break;
             }
         }
 
-        return currentSpeaker;
+        return tags;
     }
+    #endregion
 
-    // helps get variables from ink
 
+    #region  DialogueVariables
     public Ink.Runtime.Object GetVariableState(string variableName)
     {
         Ink.Runtime.Object variableValue = null;
@@ -312,8 +399,7 @@ public class DialogueManager : MonoBehaviour
 
         dialogueVariables.StopListening();
     }
-// END code from other programmers
-
+    #endregion
     /// <summary>
     /// Gets the dialogue player corresponding to a given contact, and if none exist, creates a new one
     /// </summary>
@@ -334,64 +420,54 @@ public class DialogueManager : MonoBehaviour
         return newPlayer;
     }
 
+    public static DialoguePlayer TryGetPlayer(DialogueVariables.PossibleSpeakers contact)
+    {
+        foreach (DialoguePlayer player in dialoguePlayers)
+        {
+            if (player.GetContact() == contact)
+            {
+                return player;
+            }
+        }
+        return null;
+    }
+
     public static ChatHistory GetChatHistory()
     {
         return instance.chatHistory;
     }
 
-    public static void SaveStory() // Currently disabled due to issues clearing data in testing, will soon be re-enabled as save files are properly introduced in the coming weeks
+    public static void ClearDayFinish()
     {
-        if (!Directory.Exists(DirectoryFilePath))
-        {
-            Directory.CreateDirectory(DirectoryFilePath);
-        }
-        // File.WriteAllText(SaveFilePath, story.state.ToJson());
-
+        CompletedDialoguesToday.Clear();
     }
 
-    /// <summary>
-    /// Loads a saved story state if it exists or creates a new story if its not been called yet
-    /// </summary>
-    /// <returns></returns>
-    public static Story LoadSavedStory()
+
+
+    public static void CreateStory()
     {
-        if (story == null)
-        {
-            story = new(MainInkFile.storyJson);
-        }
-
-        if (!File.Exists(SaveFilePath))
-        {
-            return story;
-        }
-
-        FileInfo info = new(SaveFilePath);
-
-        if (info.Length <= 1)
-        {
-            return story;
-        }
-
-        story.state.LoadJson(File.ReadAllText(SaveFilePath));
-
-        return story;
+        story = new Story(MainInkFile.storyJson);
     }
 
-    public static void EraseSavedStory()
+    public static void ClearDialogueData()
     {
-        if (!File.Exists(SaveFilePath))
-        {
-            return;
-        }
-
-        File.WriteAllText(SaveFilePath, "");
+        CompletedDialoguesToday.Clear();
+        FullyFinishedConversations.Clear();
+        dialoguePlayers.Clear();
+        MainInkFile = null;
+        dialogueVariables = null;
+        StorySaveManager.EraseStory();
+        story = null;
+        DialoguePlayer.ResetData();
     }
 
     void OnDestroy()
     {
-        StopDialoguePlayers();
-
-        if (instance == this) instance = null;
+        if (instance == this)
+        {
+            instance = null;
+            StopDialoguePlayers();
+        }
     }
 }
 

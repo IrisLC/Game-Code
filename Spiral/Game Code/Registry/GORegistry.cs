@@ -32,7 +32,8 @@ public static class GORegistry
         // Spiral
         SpiralPlayer, Goal, Enemies,
         // Misc.
-        HideInIntro, PauseScreen, SmallTime, LargeTime, PrintButton, PrintTab, MainTime, ShippingHolder, ShippingButtonHolder
+        HideInIntro, PauseScreen, SmallTime, LargeTime, PrintButton, PrintTab, MainTime, ShippingHolder, ShippingButtonHolder,
+        EPAHolder, EPAButtonHolder
     }
 
     /// <summary>

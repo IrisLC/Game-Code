@@ -36,12 +36,5 @@ public class Coworker : MonoBehaviour
     void OnDestroy()
     {
         manager.OnCoworkerDelete();
-        SitStand.DisableStanding = false;
-        OfficeManager.BlockSpiralEnter = false;
-
-        if (OfficeManager.SpiralWasBlocked)
-        {
-            OfficeManager.GetOfficeManager().EnterSpiral();
-        }
     }
 }

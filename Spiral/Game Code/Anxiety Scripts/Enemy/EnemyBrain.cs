@@ -3,8 +3,7 @@ using UnityEngine;
 
 public class EnemyBrain : IStateMachineUser
 {
-    // state machine variables
-    #region
+    # region State Machine Variables
     /// <summary>
     /// The state that this AI will start in.
     /// </summary>
@@ -17,8 +16,8 @@ public class EnemyBrain : IStateMachineUser
 
     public Vector3 target;
     #endregion
-    // external gameObject variables
-    #region 
+
+    #region External GameObject variables
     /// <summary>
     /// The body that this brain is attached to.
     /// </summary>
@@ -33,8 +32,8 @@ public class EnemyBrain : IStateMachineUser
     /// </summary>
     public Transform transform { get => Body.GetTransform(); }
     #endregion
-    //vision variables
-    #region
+
+    #region Vision Variables
     /// <summary>
     /// How far away the AI can see other entities.
     /// </summary>
@@ -61,8 +60,8 @@ public class EnemyBrain : IStateMachineUser
     /// </summary>
     float InterestTimerLength;
     #endregion
-    // Attack variables
-    #region 
+
+    #region Attack variables
     /// <summary>
     /// The timer that marks the cooldown for the entity's attack.
     /// </summary>

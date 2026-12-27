@@ -48,7 +48,9 @@ public class ComputerScript : MonoBehaviour
     public void OpenComputer()
     {
         IsComputerOn = true;
-        GORegistry.GetObject(GORegistry.KnownKeys.ComputerUI).SetActive(true);
+        GameObject computerUI = GORegistry.GetObject(GORegistry.KnownKeys.ComputerUI);
+        computerUI.SetActive(true);
+        computerUI.GetComponent<Canvas>().enabled = true;
         InvokeComputerOn();
     }
 

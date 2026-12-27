@@ -16,6 +16,15 @@ public class ComputerUISetup : MonoBehaviour
 
     public void SetEventCamera()
     {
-        canvas.worldCamera = GORegistry.GetObject(GORegistry.KnownKeys.SitCamera).GetComponent<Camera>();
+        GameObject camera = GORegistry.GetObject(GORegistry.KnownKeys.SitCamera);
+        if (camera != null)
+        {
+            canvas.worldCamera = camera.GetComponent<Camera>();
+        }
+        else
+        {
+            canvas.worldCamera = Camera.main;
+        }
+
     }
 }

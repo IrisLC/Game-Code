@@ -42,7 +42,7 @@ public class OfficePlayerLook : MonoBehaviour
 
     void Look(Vector2 LookVector)
     {
-        if (PauseManager.isGamePaused) return;
+        if (PauseManager.isGamePaused || ServiceLocator<PhoneOnOff>.GetService().phoneOn) return;
 
 
         // X Rotation

@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
-using UnityEngine.SceneManagement;
+using UnityEngine.AddressableAssets;
 
 
 public class OfficeManager : MonoBehaviour
@@ -100,7 +100,7 @@ public class OfficeManager : MonoBehaviour
 
         if (taskManager == null)
         {
-            taskManager = new TaskManager();
+            taskManager = new TaskManager(this);
         }
         if (stressManager == null)
         {
@@ -112,12 +112,13 @@ public class OfficeManager : MonoBehaviour
         }
 
         ReceivedEmails = new();
+        GameSaveManager.LoadInboxData(true);
+        IncomingEmailSender.EmailSent += OnReceiveEmail;
     }
 
     void OnEnable()
     {
         ATask.OnTaskFinish += OnTaskComplete;
-        IncomingEmailSender.EmailSent += OnReceiveEmail;
         // Ensures we aren't assigning an event call before we create the timer
         if (TimeLeftInDay != null)
         {
@@ -126,8 +127,11 @@ public class OfficeManager : MonoBehaviour
 
         if (justCreated)
         {
-            gameObject.SetActive(false);
             justCreated = false;
+            if (!(GameManager.IsLoadingGame && GameManager.CurrentLevelType == GameManager.LevelTypes.Home))
+            {
+                gameObject.SetActive(false);
+            }
         }
     }
 
@@ -140,8 +144,19 @@ public class OfficeManager : MonoBehaviour
         if (TimeLeftInDay == null)
         {
             // Timer must be created in start, otherwise risk OfficeRefs.dailyModifiers not being created yet
-            TimeLeftInDay = new CountdownTimer(ServiceLocator<DailyModifiers>.GetService().GetLengthOfDay());
+            TimeLeftInDay = new CountdownTimer(GameManager.GameModifiers.LengthOfDay);
             TimeLeftInDay.OnTimerStop += EndDay;
+        }
+
+        if (GameManager.IsLoadingGame && GameManager.CurrentLevelType == GameManager.LevelTypes.Home)
+        {
+            gameManager.SetDailyModifiers();
+            Cursor.lockState = CursorLockMode.Confined;
+            Cursor.visible = true;
+            DailyModifiers modifiers = ServiceLocator<DailyModifiers>.GetService();
+            taskManager.DaySetup();
+            IsOfficePlaying = false;
+            return;
         }
 
         if (!IsOfficePlaying && !IsInIntro)
@@ -165,10 +180,10 @@ public class OfficeManager : MonoBehaviour
         helperTime();
 
         // If we have completed every available task then end the day as the player has nothing to do
-        if (taskManager.CheckTasks(TimeLeftInDay, ServiceLocator<DailyModifiers>.GetService().GetTimeBetweenTasks()))
-        {
-            EndDay();
-        }
+        // if (taskManager.CheckTasks())
+        // {
+        //     EndDay();
+        // }
 
         if (StressManager.isStressMaxed) StressMaxed();
     }
@@ -185,9 +200,12 @@ public class OfficeManager : MonoBehaviour
     // Unsubscribe from Events
     void OnDisable()
     {
-        TimeLeftInDay.OnTimerStop -= EndDay;
+        if (TimeLeftInDay != null)
+        {
+            TimeLeftInDay.OnTimerStop -= EndDay;
+        }
+
         ATask.OnTaskFinish -= OnTaskComplete;
-        IncomingEmailSender.EmailSent -= OnReceiveEmail;
     }
 
     void OnDestroy()
@@ -195,6 +213,7 @@ public class OfficeManager : MonoBehaviour
         if (Instance != this) return;
         // Allows a new singleton to be made
         Instance = null;
+        IncomingEmailSender.EmailSent -= OnReceiveEmail;
 
         ReceivedEmails.Clear();
         TimeLeftInDay = null;
@@ -202,6 +221,10 @@ public class OfficeManager : MonoBehaviour
 
         taskManager.Dispose();
         stressManager.Dispose();
+
+        BlockSpiralEnter = false;
+        SpiralWasBlocked = false;
+        IsInIntro = false;
     }
 
     /* Enter and leave office scene methods */
@@ -215,18 +238,17 @@ public class OfficeManager : MonoBehaviour
         IsInIntro = false;
         IsOfficePlaying = true;
         DailyModifiers modifiers = ServiceLocator<DailyModifiers>.GetService();
-        ServiceLocator<messageNotification>.GetService().QueueSpeakers();
 
         Cursor.lockState = CursorLockMode.Confined;
         Cursor.visible = true;
 
         if (TimeLeftInDay != null)
         {
-            TimeLeftInDay.Reset(modifiers.GetLengthOfDay());
+            TimeLeftInDay.Reset(GameManager.GameModifiers.LengthOfDay);
         }
         else
         {
-            TimeLeftInDay = new CountdownTimer(modifiers.GetLengthOfDay());
+            TimeLeftInDay = new CountdownTimer(GameManager.GameModifiers.LengthOfDay);
             TimeLeftInDay.OnTimerStop += EndDay;
         }
 
@@ -239,14 +261,34 @@ public class OfficeManager : MonoBehaviour
                 ServiceLocator<OfficeCamera>.GetService());
         }
 
-        ServiceLocator<PhoneOnOff>.GetService().gameObject.GetComponent<ClockCalc>().enabled = true;
-        ServiceLocator<PhoneOnOff>.GetService().gameObject.GetComponent<HomeClockCalc>().enabled = false;
-        GORegistry.GetObject(GORegistry.KnownKeys.SmallTime).GetComponent<ClockCalc>().enabled = true;
-        GORegistry.GetObject(GORegistry.KnownKeys.SmallTime).GetComponent<HomeClockCalc>().enabled = false;
-        GORegistry.GetObject(GORegistry.KnownKeys.LargeTime).GetComponent<ClockCalc>().enabled = true;
-        GORegistry.GetObject(GORegistry.KnownKeys.LargeTime).GetComponent<HomeClockCalc>().enabled = false;
-        GORegistry.GetObject(GORegistry.KnownKeys.MainTime).GetComponent<ClockCalc>().enabled = true;
-        GORegistry.GetObject(GORegistry.KnownKeys.MainTime).GetComponent<HomeClockCalc>().enabled = false;
+        GameObject phone = ServiceLocator<PhoneOnOff>.GetService().gameObject;
+        if (phone != null)
+        {
+            phone.GetComponent<ClockCalc>().enabled = true;
+            phone.GetComponent<HomeClockCalc>().enabled = false;
+        }
+
+        GameObject smallTime = GORegistry.GetObject(GORegistry.KnownKeys.SmallTime);
+        if (smallTime != null)
+        {
+            smallTime.GetComponent<ClockCalc>().enabled = true;
+            smallTime.GetComponent<HomeClockCalc>().enabled = false;
+        }
+
+        GameObject LargeTime = GORegistry.GetObject(GORegistry.KnownKeys.LargeTime);
+        if (LargeTime != null)
+        {
+            LargeTime.GetComponent<ClockCalc>().enabled = true;
+            LargeTime.GetComponent<HomeClockCalc>().enabled = false;
+        }
+
+        GameObject MainTime = GORegistry.GetObject(GORegistry.KnownKeys.MainTime);
+        if (MainTime != null)
+        {
+            MainTime.GetComponent<ClockCalc>().enabled = true;
+            MainTime.GetComponent<HomeClockCalc>().enabled = false;
+        }
+
         GORegistry.GetObject(GORegistry.KnownKeys.PrintTab).SetActive(true);
 
         // Begin the timer
@@ -283,7 +325,7 @@ public class OfficeManager : MonoBehaviour
         OnDayResumeWithCompleted?.Invoke(gameManager.SucceededMaze);
 
         // Skip forward in the day depending on performance in Maze
-        TimeLeftInDay.Time -= ServiceLocator<DailyModifiers>.GetService().GetTimeLost(gameManager.SucceededMaze);
+        TimeLeftInDay.Time -= GameManager.GameModifiers.GetMazeTimeLost(gameManager.SucceededMaze);
         TimeLeftInDay.Resume();
 
     }
@@ -341,8 +383,7 @@ public class OfficeManager : MonoBehaviour
     /// </summary>
     void OnTaskComplete(ATask Task, bool Correct, int Weight)
     {
-        taskManager.CompletedTask(Task, Correct, Weight);
-        StressManager.UpdateStress(ServiceLocator<DailyModifiers>.GetService().GetStressModifierOnTaskCompletion(Correct) * Weight);
+        StressManager.UpdateStress(GameManager.GameModifiers.GetTaskStressModValue(Correct) * Weight);
     }
 
     /// <summary>
@@ -381,6 +422,11 @@ public class OfficeManager : MonoBehaviour
     /// </summary>
     static void CheckPercentNotify()
     {
+        if (percentNotifiesList.Count == 0)
+        {
+            return;
+        }
+
         float percent = percentNotifiesList.Min;
         if (Instance.percentageDone >= percent)
         {
@@ -401,11 +447,11 @@ public class OfficeManager : MonoBehaviour
 
 #if UNITY_INCLUDE_TESTS
     // For Tests
-    internal static void TEST_CallStartDay() => OnDayStart.Invoke();
-    internal static void TEST_CallResumeDay() => OnDayResume.Invoke();
-    internal static void TEST_CallResumeDayParam(bool complete) => OnDayResumeWithCompleted.Invoke(complete);
-    internal static void TEST_CallPauseDay() => OnDayPaused.Invoke();
-    internal static void TEST_CallEndDay() => OnDayEnd.Invoke();
+    internal static void TEST_CallStartDay() => OnDayStart?.Invoke();
+    internal static void TEST_CallResumeDay() => OnDayResume?.Invoke();
+    internal static void TEST_CallResumeDayParam(bool complete) => OnDayResumeWithCompleted?.Invoke(complete);
+    internal static void TEST_CallPauseDay() => OnDayPaused?.Invoke();
+    internal static void TEST_CallEndDay() => OnDayEnd?.Invoke();
     internal static void TEST_ClearEvents()
     {
         OnDayStart = null;

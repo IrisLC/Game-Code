@@ -5,18 +5,16 @@ using UnityEngine.UI;
 
 public class messageNotification : MonoBehaviour
 {
-    [SerializeField] GameObject momMessage;
-    [SerializeField] GameObject friendMessage;
+    [SerializeField] AudioSource momMessage;
+    [SerializeField] AudioSource friendMessage;
     [SerializeField] GameObject helperText;
-    bool hasBeenSeen = false;
     public bool isFirstTime;
 
     public float waitUponUpdate;
 
     [SerializeField] Dictionary<GameManager.Days, Dictionary<float, List<DialogueVariables.PossibleSpeakers>>> StartDialogues = new();
-
-    Queue<DialogueVariables.PossibleSpeakers> speakerQueue = new();
-
+    static Dictionary<float, List<DialogueVariables.PossibleSpeakers>> DialoguesToday = new();
+    static GameManager.Days DayQueued;
     Button exitMessagesButton;
 
     public static bool IsIntroSequence;
@@ -30,34 +28,35 @@ public class messageNotification : MonoBehaviour
     void Start()
     {
         exitMessagesButton = GORegistry.GetObject(GORegistry.KnownKeys.exitPhone).GetComponent<Button>();
-    }
-
-    public void QueueSpeakers() {
-        Dictionary<float, List<DialogueVariables.PossibleSpeakers>> dayDialogue = new();
-        dayDialogue = StartDialogues[GameManager.CurrentDay];
-        foreach (float percent in dayDialogue.Keys)
-        {
-            OfficeManager.AddPercentNotify(percent);
-            if (dayDialogue.TryGetValue(percent, out List<DialogueVariables.PossibleSpeakers> speakers))
-            {
-                foreach (DialogueVariables.PossibleSpeakers speaker in speakers)
-                {
-                    speakerQueue.Enqueue(speaker);
-                }
-            }
-        }
-        Debug.Log(speakerQueue.Count);
-        Debug.Log((string.Join(", ", speakerQueue)));
+        ReadyData();
     }
 
     void OnEnable()
     {
         OfficeManager.PercentNotify += CheckNotify;
+        OfficeManager.OnDayStart += ReadyData;
     }
 
     void OnDisable()
     {
         OfficeManager.PercentNotify -= CheckNotify;
+        OfficeManager.OnDayStart -= ReadyData;
+    }
+
+    void ReadyData()
+    {
+        if (DayQueued != GameManager.CurrentDay || OfficeManager.IsInIntro)
+        {
+            DayQueued = GameManager.CurrentDay;
+            DialoguesToday.Clear();
+
+            DialoguesToday = StartDialogues[DayQueued];
+
+            foreach (float percent in DialoguesToday.Keys)
+            {
+                OfficeManager.AddPercentNotify(percent);
+            }
+        }
     }
 
     /// <summary>
@@ -67,16 +66,14 @@ public class messageNotification : MonoBehaviour
     /// <param name="percent">the percent through the day that caused a notify event to be fired</param>
     public void CheckNotify(float percent)
     {
-        Dictionary<float, List<DialogueVariables.PossibleSpeakers>> dayDialogue = new();
-        dayDialogue = StartDialogues[GameManager.CurrentDay];
-        if (speakerQueue.Count == 0) return;
-        
-        if (dayDialogue.TryGetValue(percent, out List<DialogueVariables.PossibleSpeakers> speakers))
+
+        if (DialoguesToday.TryGetValue(percent, out List<DialogueVariables.PossibleSpeakers> speakers))
         {
             foreach (DialogueVariables.PossibleSpeakers speaker in speakers)
             {
                 GetActionFromSpeaker(speaker)?.Invoke();
             }
+            DialoguesToday.Remove(percent);
         }
     }
 
@@ -87,18 +84,18 @@ public class messageNotification : MonoBehaviour
         {
             ACharacterDialogueClass.StartMom();
             Debug.Log("Calling StartMom");
-            speakerQueue.Dequeue();
             momDialogue.StartDialogueForCharacter();
-            ShowTutorial();
+            momMessage.Play();
+            ShowNotification();
         }
         else
         {
-// START code from other programmers
             Debug.Log("queueing StartMom");
             GORegistry.GetObject(GORegistry.KnownKeys.exitPhone).GetComponent<Button>().onClick.AddListener(LagStartMom);
             PhoneOnOff.PhoneOff += LagStartMom;
         }
     }
+
     // Used when queuing dialogue, has a lag before notifying the player about new dialogue
     void LagStartMom()
     {
@@ -110,9 +107,9 @@ public class messageNotification : MonoBehaviour
         {
             ACharacterDialogueClass.StartMom();
             Debug.Log("Calling StartMom");
-            speakerQueue.Dequeue();
             momDialogue.StartDialogueForCharacter();
-            ShowTutorial();
+            momMessage.Play();
+            ShowNotification();
         }
         else
         {
@@ -121,7 +118,6 @@ public class messageNotification : MonoBehaviour
             PhoneOnOff.PhoneOff += LagStartMom;
         }
     }
-// END code from other programmers
 
     void StartFriend()
     {
@@ -131,9 +127,12 @@ public class messageNotification : MonoBehaviour
             ACharacterDialogueClass.StartFriend();
             Debug.Log("Calling StartFriend");
             exitMessagesButton.onClick.RemoveListener(StartFriend);
-            speakerQueue.Dequeue();
             friendDialogue.StartDialogueForCharacter();
-// NOTE: All code below here is from other programmers
+            if (friendMessage)
+            {
+                friendMessage.Play();
+            }
+            ShowNotification();
         }
         else
         {
@@ -155,8 +154,12 @@ public class messageNotification : MonoBehaviour
             ACharacterDialogueClass.StartFriend();
             Debug.Log("Calling StartFriend");
             exitMessagesButton.onClick.RemoveListener(StartFriend);
-            speakerQueue.Dequeue();
             friendDialogue.StartDialogueForCharacter();
+            if (friendMessage)
+            {
+                friendMessage.Play();
+            }
+            ShowNotification();
         }
         else
         {
@@ -166,12 +169,11 @@ public class messageNotification : MonoBehaviour
         }
     }
 
-    void ShowTutorial()
+    void ShowNotification()
     {
-        if (hasBeenSeen == false && isFirstTime == true)
+        if (helperText)
         {
             helperText.SetActive(true);
-            hasBeenSeen = true;
         }
     }
 

@@ -1,26 +1,34 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using TMPro;
 using Unity.VisualScripting;
 using UnityEngine;
+using UnityEngine.AddressableAssets;
 using UnityEngine.Assertions;
 
 [Serializable]
 public class TaskManager : IDisposable
 {
+    public static Dictionary<Hash128, TaskBlock> AllTaskBlocks = new();
+
+    /// <summary>
+    /// A dictionary for every data object that is meant to be spawned, 
+    /// the key is the time when they should spawn.
+    /// toSpawnToday list is converted into this on start for more efficient lookup and removal
+    /// </summary>
+    internal static Dictionary<float, HashSet<TaskBlock>> ToSpawn = new();
+
     [Header("Tasks")]
     /// <summary>
     /// The tasks that the player can see
     /// </summary>
     public List<TaskPrefab> ActiveTasks { get; private set; } = new List<TaskPrefab>();
-    /// <summary>
-    /// The tasks that have yet to be given to the player that day
-    /// </summary>
-    internal List<TaskBlock> UnassignedTasks = new();
-    internal List<TaskBlock> AssignedBlocks = new();
+    public HashSet<TaskBlock> AssignedBlocks { get; private set; } = new();
+    HashSet<TaskBlock> CreatedBlocks = new();
 
-    HashSet<string> CompletedTasks = new();
+    [NonSerialized] public HashSet<string> CompletedTasks = new();
 
     static List<string> PrintTasks = new();
     /// <summary>
@@ -38,6 +46,7 @@ public class TaskManager : IDisposable
     static List<GameObject> Weathers = new List<GameObject>();
     static List<GameObject> PTOs = new List<GameObject>();
     static List<GameObject> Shippings = new List<GameObject>();
+    static List<GameObject> EPAs = new List<GameObject>();
     /// <summary>
     /// The number of activeTasks the player has left
     /// </summary>
@@ -63,16 +72,26 @@ public class TaskManager : IDisposable
     public CorrectionEmail correctionEmail = null;
 
     // Subscribe to events
-    public TaskManager()
+    public TaskManager(MonoBehaviour parent = null)
     {
-        // Create the tasks
-        OfficeManager.OnDayStart += DaySetup;
-        // The lists will be repopulated when we resume the day so we clear the lists to prevent duplicates
-        OfficeManager.OnDayPaused += ClearLists;
-        // Recreates tasks that had been active before entering the Anxiety Scene
-        OfficeManager.OnDayResume += RecreateTasks;
+        if (parent == ServiceLocator<OfficeManager>.GetService())
+        {
+            // Create the tasks
+            OfficeManager.OnDayStart += DaySetup;
+            // The lists will be repopulated when we resume the day so we clear the lists to prevent duplicates
+            OfficeManager.OnDayPaused += ClearLists;
+            // Recreates tasks that had been active before entering the Anxiety Scene
+            OfficeManager.OnDayResume += RecreateTasks;
+            OfficeManager.PercentNotify += CheckNotify;
 
-        ServiceLocator<TaskManager>.ProvideService(this);
+            TasksWindow.WindowDeleted += OnTaskWindowDeleted;
+            ATask.OnTaskFinish += CompletedTask;
+
+            ServiceLocator<TaskManager>.ProvideService(this);
+            GameSaveManager.LoadTaskData(true);
+
+
+        }
     }
 
     // Destructor, Unsubscribe from events
@@ -81,25 +100,27 @@ public class TaskManager : IDisposable
         OfficeManager.OnDayStart -= DaySetup;
         OfficeManager.OnDayPaused -= ClearLists;
         OfficeManager.OnDayResume -= RecreateTasks;
+        OfficeManager.PercentNotify -= CheckNotify;
+        TasksWindow.WindowDeleted -= OnTaskWindowDeleted;
+        ATask.OnTaskFinish -= CompletedTask;
 
         ClearLists();
+        ToSpawn.Clear();
+        PrintTasks.Clear();
     }
 
     /// <summary>
     /// The methods needing to be done at the start of an office day
     /// </summary>
-    void DaySetup()
+    public void DaySetup()
     {
-        CreateTasks(ServiceLocator<DailyModifiers>.GetService().GetTasks());
+        CreateTasks();
 
         //For if there are unfinished tasks from previous days
-        if (ActiveTasks.Count != 0)
+        if (ActiveTasks.Count != 0 || GameManager.IsLoadingGame)
         {
-            ClearLists();
             RecreateTasks();
         }
-
-        TimeForNextTask = OfficeManager.TimeLeftInDay.InitialTime - ServiceLocator<DailyModifiers>.GetService().GetTimeBeforeFirstTask();
 
     }
 
@@ -107,16 +128,24 @@ public class TaskManager : IDisposable
     /// Takes a List of task GameObjects and creates TaskPrefabs around them, adding said TaskPrefabs to UnassignedTasks.
     /// </summary>
     /// <param name="Tasks">The list of Prefabs to create tasks from.</param>
-    internal void CreateTasks(List<TaskBlock> Tasks)
+    internal void CreateTasks()
     {
-        foreach (TaskBlock block in Tasks)
+        foreach (TaskBlock block in ServiceLocator<DailyModifiers>.GetService().GetTasks())
         {
-            block.Init();
-
-            if (block.Tasks.Count != 0)
+            if (CreatedBlocks.Contains(block))
             {
-                UnassignedTasks.Add(block);
+                continue;
             }
+
+            block.Init();
+            // If we've already spawned the entry today don't add it
+            if (AssignedBlocks.Contains(block))
+            {
+                continue;
+            }
+
+            AddDataToDictionary(block);
+            SubscribeToNotify(block.PercentThroughDayToSend);
         }
     }
 
@@ -127,17 +156,26 @@ public class TaskManager : IDisposable
     public void RecreateTasks()
     {
         if (AssignedBlocks.Count == 0) return;
-        int count = AssignedBlocks.Count;
 
         // Loop around ActiveTasks, recreating each one, until we've completed a single loop
-        for (int i = 0; i < count; ++i)
+        foreach (TaskBlock block in AssignedBlocks)
         {
-            foreach (TaskPrefab taskPrefab in AssignedBlocks[i].Tasks)
+            if (CreatedBlocks.Contains(block)) // If this block has already been created then don't need to recreate it
+            {
+                continue;
+            }
+
+            foreach (TaskPrefab taskPrefab in block.Tasks)
             {
                 ActiveTasks.Remove(taskPrefab);
             }
 
-            AddTaskByBlock(null, AssignedBlocks[i]);
+            if (block.needsInit)
+            {
+                block.Init();
+            }
+
+            AddTaskByBlock(null, block);
         }
 
         Debug.Log("PrintTasks length " + PrintTasks.Count);
@@ -153,17 +191,14 @@ public class TaskManager : IDisposable
     {
         if (task == null && block == null)
         {
-            // If no tasks in UnassignedTasks then don't move forward
-            if (UnassignedTasks.Count <= 0) return;
-
-            // Get the first unassigned task
-            block = UnassignedTasks[0];
-            UnassignedTasks.Remove(block);
-            AssignedBlocks.Add(block);
+            // Spawn the next block immediately
+            CheckNotify(ToSpawn.First().Key);
+            return;
         }
         else if (task != null)
         {
             block = FindBlock(task);
+            Assert.IsNotNull(block);
         }
 
         foreach (TaskPrefab taskInBlock in block.Tasks)
@@ -177,6 +212,13 @@ public class TaskManager : IDisposable
         {
             toDoBLock.GetComponent<TaskBlockProcessor>().CrossOffTask(name);
         }
+
+        if (!AssignedBlocks.Contains(block))
+        {
+            AssignedBlocks.Add(block);
+        }
+
+        CreatedBlocks.Add(block);
     }
     internal void AddTask(TaskPrefab task)
     {
@@ -251,7 +293,7 @@ public class TaskManager : IDisposable
         }
         else
         {
-            GORegistry.GetObject(GORegistry.KnownKeys.TaskDoneFlash)?.GetComponent<Animator>()?.SetTrigger("CorrectScreenFlash 0");
+            GORegistry.GetObject(GORegistry.KnownKeys.TaskDoneFlash)?.GetComponent<Animator>()?.SetTrigger("CorrectScreenFlash");
         }
 
         if (task.Type == ATask.TaskType.Print)
@@ -297,20 +339,12 @@ public class TaskManager : IDisposable
     /// 2. It is time for the next class to be added
     /// </summary>
     /// <returns>true iff every task has been completed</returns>
-    public bool CheckTasks(CountdownTimer timeLeftInDay, float timeBetweenTasks)
+    public bool CheckTasks()
     {
         // End the day if every task has been completed
-        if (UnassignedTasks.Count == 0 && RemainingTasks == 0)
+        if (ToSpawn.Values.Count == 0 && RemainingTasks == 0)
         {
             return true;
-        }
-
-        // Add the next task if it is the right time.
-        if (timeLeftInDay.Time < TimeForNextTask)
-        {
-            AddTaskByBlock();
-
-            TimeForNextTask = timeLeftInDay.Time - timeBetweenTasks;
         }
 
         return false;
@@ -327,6 +361,13 @@ public class TaskManager : IDisposable
         Weathers.Clear();
         PTOs.Clear();
         Shippings.Clear();
+        EPAs.Clear();
+    }
+
+    void OnTaskWindowDeleted()
+    {
+        CreatedBlocks.Clear();
+        ClearLists();
     }
 
     /// <summary>
@@ -348,6 +389,8 @@ public class TaskManager : IDisposable
                 return PTOs;
             case ATask.TaskType.Shipping:
                 return Shippings;
+            case ATask.TaskType.EPA:
+                return EPAs;
             default:
                 Debug.LogError("Unexpected Type Given, Null Type List Returned");
                 return null;
@@ -372,6 +415,9 @@ public class TaskManager : IDisposable
 
             case ATask.TaskType.Shipping:
                 return GORegistry.GetObject(GORegistry.KnownKeys.ShippingHolder).transform;
+
+            case ATask.TaskType.EPA:
+                return GORegistry.GetObject(GORegistry.KnownKeys.EPAHolder).transform;
             default:
                 return null;
         }
@@ -395,6 +441,9 @@ public class TaskManager : IDisposable
 
             case ATask.TaskType.Shipping:
                 return GORegistry.GetObject(GORegistry.KnownKeys.ShippingButtonHolder);
+
+            case ATask.TaskType.EPA:
+                return GORegistry.GetObject(GORegistry.KnownKeys.EPAButtonHolder);
             default:
                 return null;
         }
@@ -403,20 +452,27 @@ public class TaskManager : IDisposable
     int GetUnassignedTasksNum()
     {
         int count = 0;
-        foreach (TaskBlock block in UnassignedTasks)
+        foreach (HashSet<TaskBlock> set in ToSpawn.Values)
         {
-            count += block.Tasks.Count;
+            foreach (TaskBlock block in set)
+            {
+                count += block.Tasks.Count;
+            }
         }
+
         return count;
     }
 
     TaskBlock FindBlock(TaskPrefab taskPrefab)
     {
-        foreach (TaskBlock block in UnassignedTasks)
+        foreach (HashSet<TaskBlock> set in ToSpawn.Values)
         {
-            if (block.Tasks.Contains(taskPrefab))
+            foreach (TaskBlock block in set)
             {
-                return block;
+                if (block.Tasks.Contains(taskPrefab))
+                {
+                    return block;
+                }
             }
         }
 
@@ -431,4 +487,62 @@ public class TaskManager : IDisposable
         return null;
     }
 
+    /// <summary>
+    /// Adds a new data entry to ToSpawn, and creates a new list if no other entries exist
+    /// </summary>
+    /// <param name="data"></param>
+    static void AddDataToDictionary(TaskBlock data)
+    {
+        float percent = data.PercentThroughDayToSend;
+        // If we've not already added something at this percent, create a new entry
+        if (!ToSpawn.ContainsKey(percent))
+        {
+            ToSpawn.Add(percent, new());
+        }
+        // add to the list of things to spawn at this percentage
+        ToSpawn[percent].Add(data);
+    }
+
+    static void SubscribeToNotify(float percent)
+    {
+        OfficeManager.AddPercentNotify(percent);
+    }
+    /// <summary>
+    /// Upon the PercentNotify event being fired, checks if it is a percentage this receiver has been waiting for. 
+    /// If so it spawns the data that should be spawned at this time 
+    /// </summary>
+    /// <param name="percent">the percent through the day that caused a notify event to be fired</param>
+    void CheckNotify(float percent)
+    {
+        if (ToSpawn.TryGetValue(percent, out HashSet<TaskBlock> list))
+        {
+            foreach (TaskBlock data in list)
+            {
+                AddTaskByBlock(null, data);
+            }
+            ToSpawn.Remove(percent);
+        }
+    }
+    public static void ResetData()
+    {
+        ToSpawn.Clear();
+    }
+
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterAssembliesLoaded)]
+    static void StoreAllBlocks()
+    {
+        Addressables.LoadAssetsAsync<TaskBlock>("TaskBlock", block => { AllTaskBlocks.Add(block.GetID(), block); });
+    }
+
+    public void SetAssignedBlocks(List<Hash128> IDs)
+    {
+        foreach (Hash128 id in IDs)
+        {
+            TaskBlock block = AllTaskBlocks[id];
+            block.needsInit = true;
+            AssignedBlocks.Add(block);
+        }
+
+    }
 }

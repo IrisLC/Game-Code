@@ -8,6 +8,13 @@ public class MomDialogue : ACharacterDialogueClass
         ServiceLocator<MomDialogue>.ProvideService(this);
     }
 
+    protected override void OnEnable()
+    {
+        player = DialogueManager.TryGetPlayer(DialogueVariables.PossibleSpeakers.Mom);
+        base.OnEnable();
+    }
+
+
     // The file that is used is the text file not the ink file
 
     public override void StartDialogueForCharacter()
@@ -24,43 +31,9 @@ public class MomDialogue : ACharacterDialogueClass
 
         UpdateEnums(dialogue);
         // plays messages of the serilzed field, the second part is going to be the knot that it goes to.
-        switch (MomHighestCompletedDialogue)
+        if (!DialogueManager.CompletedDialoguesToday.Contains(DialogueVariables.PossibleSpeakers.Mom))
         {
-            case MomCompletedDay.Mom0:
-                if (!DialogueManager.completedDialogues.Contains("mom1"))
-                {
-                    player = DialogueManager.GetInstance().EnterDialogueMode("mom1");
-                }
-                break;
-
-            case MomCompletedDay.Mom1:
-                if (HopeHighestCompletedDialogue == HopeCompletedDay.Hope1 && !DialogueManager.completedDialogues.Contains("mom21"))
-                {
-                    Debug.Log("Starting mom day 2");
-                    player = DialogueManager.GetInstance().EnterDialogueMode("mom21");
-                }
-                break;
-
-            case MomCompletedDay.Mom2:
-                if (!DialogueManager.completedDialogues.Contains("mom31"))
-                {
-                    player = DialogueManager.GetInstance().EnterDialogueMode("mom31");
-                }
-                break;
-
-            case MomCompletedDay.Mom3:
-                if (!DialogueManager.completedDialogues.Contains("mom41"))
-                {
-                    player = DialogueManager.GetInstance().EnterDialogueMode("mom41");
-                }
-                break;
-
-            case MomCompletedDay.Mom4:
-                if (!DialogueManager.completedDialogues.Contains("mom51"))
-                {
-                    player = DialogueManager.GetInstance().EnterDialogueMode("mom51");
-                }
-                break;
+            player = DialogueManager.GetInstance().EnterDialogueMode(DialogueVariables.PossibleSpeakers.Mom);
         }
     }
 

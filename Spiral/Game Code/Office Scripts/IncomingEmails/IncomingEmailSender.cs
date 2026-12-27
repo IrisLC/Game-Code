@@ -10,11 +10,16 @@ public class IncomingEmailSender : PercentNotifyReceiver<IncomingEmailData>
     public delegate void OnEmailSend(IncomingEmailData data, GameObject email);
     public static event OnEmailSend EmailSent;
 
-    protected override void Awake()
+    void Awake()
     {
-        base.Awake();
         EmailPrefab = Resources.Load("IncomingEmailTemplate") as GameObject;
         ButtonPrefab = Resources.Load("InboxButton") as GameObject;
+    }
+
+    protected override void Start()
+    {
+        toSpawnToday = ServiceLocator<DailyModifiers>.GetService().IncomingEmailsToday;
+        base.Start();
     }
 
     /// <summary>
@@ -41,11 +46,8 @@ public class IncomingEmailSender : PercentNotifyReceiver<IncomingEmailData>
         DataSpawnedToday.Add(email);
         GameObject emailObject = null;
 
-        if (!OfficeManager.IsInIntro)
-        {
-            emailObject = CreateIncomingEmailObject(email);
-            CreateIncomingEmailButton(emailObject, email);
-        }
+        emailObject = CreateIncomingEmailObject(email);
+        CreateIncomingEmailButton(emailObject, email);
 
         EmailSent?.Invoke(email, emailObject);
     }

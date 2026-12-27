@@ -52,9 +52,8 @@ public abstract class ACharacterDialogueClass : MonoBehaviour
 
     protected DialoguePlayer player;
 
-    void OnEnable()
+    protected virtual void OnEnable()
     {
-        StartDialogueForCharacter();
         SetText();
         player?.TryClaimChoices();
     }
